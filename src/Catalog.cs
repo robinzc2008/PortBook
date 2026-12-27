@@ -10,7 +10,7 @@ public partial class PortBook {
     bool navigating;
     string sourceId;
     Action returnToServer;
-    enum Slice { All, Soon, Expired, Unknown, Saved, Missing }
+    enum Slice { All, Soon, Expired, Unknown, Saved, Missing, Held, CertWarning }
     Slice slice;
     bool HasCriteria{get{return sourceId!=null||slice!=Slice.All||!String.IsNullOrWhiteSpace(search.Text);}}
     static string Caption(Slice value){
@@ -20,21 +20,25 @@ public partial class PortBook {
             case Slice.Unknown:return "待补日期";
             case Slice.Saved:return "已存密码";
             case Slice.Missing:return "待补密码";
+            case Slice.Held:return "主机待核验";
+            case Slice.CertWarning:return "CertD 异常";
             default:return "全部账号";
         }
     }
     static bool InSlice(Entry e,Slice part){
         if(part==Slice.All)return true;
         if(e.Archived)return false;
+        if(part==Slice.Held)return e.Server&&e.Hold;
+        if(part==Slice.CertWarning)return e.Linked&&e.Certd!=null&&e.Certd.Warning();
         if(part==Slice.Saved)return e.Account&&!String.IsNullOrEmpty(e.Secret);
         if(part==Slice.Missing)return e.Account&&e.Requirement()=="需密码"&&String.IsNullOrEmpty(e.Secret);
         if(e.Account||e.NoDue)return false;
         int days=e.Days;
         return part==Slice.Soon?days>=0&&days<=30:part==Slice.Expired?days<0:days==int.MaxValue;
     }
-    void Navigate(int category,string id=null,string source=null){
+    void Navigate(int category,string id=null,string source=null,Slice condition=Slice.All){
         returnToServer=null;
-        filter=category;chosen=id;sourceId=source;slice=Slice.All;
+        filter=category;chosen=id;sourceId=source;slice=condition;
         navigating=true;
         try{search.Clear();}finally{navigating=false;}
         cards.ScrollToTop();Refresh();

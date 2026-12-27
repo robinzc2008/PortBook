@@ -18,9 +18,11 @@ using Microsoft.Win32;
 
 public partial class PortBook : Window {
     const string ink="#163248",muted="#587083",green="#007965",navy="#102738",accent="#80E3C2",amber="#A84619",pale="#F1F5F7";
-    const int Accounts=6;
+    const int Accounts=6,Home=7;
     readonly string[] filters={"全部资产","服务器","证书","API","待处理","已归档","账号密码"};
-    int filter;
+    int filter=Home;
+    Border left;
+    DockPanel detail;
     string chosen;
     Book book;
     bool syncing;
@@ -55,7 +57,7 @@ public partial class PortBook : Window {
     public PortBook(Book data){
         book=data;
 
-        this.Title="PortBook v0.5.2    /    通用版";
+        this.Title="PortBook v0.6.0    /    通用版";
         revealTimer.Tick+=(s,a)=>HidePassword();
         PreviewKeyDown+=(s,a)=>{
             if(a.Key==Key.Escape){
@@ -63,7 +65,7 @@ public partial class PortBook : Window {
                 else if(search.IsKeyboardFocused)search.Clear();
             }
             if(a.Key==Key.F&&Keyboard.Modifiers==ModifierKeys.Control){
-                HidePassword();search.Focus();search.SelectAll();a.Handled=true;
+                FindRecords();a.Handled=true;
             }
         };
         Deactivated+=(s,a)=>HidePassword();
@@ -96,8 +98,8 @@ public partial class PortBook : Window {
         DockPanel.SetDock(foot,Dock.Bottom);side.Children.Add(foot);
         var head=new StackPanel();
         Add(head,T("◈  PortBook",21,accent,true),6);
-        Add(head,T("v0.5.2 · 通用版",13,"#C6DFEB"),6);
-        Add(head,nav,39);
+        Add(head,T("v0.6.0 · 通用版",13,"#C6DFEB"),6);
+        Add(head,nav,21);
         side.Children.Add(Scroll(head));
         layout.Children.Add(Box(side,navy,16,0));
         var middle=new DockPanel();
@@ -109,17 +111,29 @@ public partial class PortBook : Window {
         Add(top,summary,8);
         DockPanel.SetDock(top,Dock.Top);middle.Children.Add(top);
         cards=Scroll(list);cards.Margin=Space(0,6,0,14);middle.Children.Add(cards);
-        var left=Box(middle,"White",16,0);Grid.SetColumn(left,1);layout.Children.Add(left);
-        var detail=new DockPanel{Margin=Space(23,18,20,10)};
+        left=Box(middle,"White",16,0);Grid.SetColumn(left,1);layout.Children.Add(left);
+        detail=new DockPanel{Margin=Space(23,18,20,10)};
         status=T("本地记录  ·  服务状态以最近一次核验为准",12,muted);
         status.Margin=Space(0,9,0,6);DockPanel.SetDock(status,Dock.Bottom);detail.Children.Add(status);
         scroll=Scroll(view);detail.Children.Add(scroll);
         view.Margin=Space(0,0,8,0);Grid.SetColumn(detail,2);layout.Children.Add(detail);
+        var dateTimer=new DispatcherTimer{Interval=TimeSpan.FromMinutes(1)};
+        Action checkDate=()=>{if(filter==Home&&overviewDay!=DateTime.Today)Refresh();};
+        dateTimer.Tick+=(s,a)=>checkDate();
+        Loaded+=(s,a)=>dateTimer.Start();
+        Closed+=(s,a)=>dateTimer.Stop();
+        Activated+=(s,a)=>checkDate();
         Refresh();
     }
     void Refresh(){
         HidePassword();
         nav.Children.Clear();list.Children.Clear();view.Children.Clear();scroll.ScrollToTop();
+        bool home=filter==Home;
+        left.Visibility=home?Visibility.Collapsed:Visibility.Visible;
+        Grid.SetColumn(detail,home?1:2);Grid.SetColumnSpan(detail,home?2:1);
+        var start=B(Pair(T("资产概览",14,home?navy:"#DBEBEF",true),OverviewIcon("grid",home?navy:accent,16)),()=>Navigate(Home),home?accent:navy);
+        start.HorizontalContentAlignment=HorizontalAlignment.Stretch;start.Padding=Space(12,11,12,11);
+        Add(nav,start);
         foreach(int i in new[]{0,1,Accounts,2,3,4,5}){
             if(i==2&&!book.CertificatesEnabled)continue;
             int j=i;int count=book.VisibleItems.Count(e=>Matches(e,j));
@@ -127,6 +141,7 @@ public partial class PortBook : Window {
             var btn=B(Pair(T(label,14,i==filter?navy:"#DBEBEF",true),T(count.ToString(),12,i==filter?navy:"#A2C2CA")),()=>Navigate(j),i==filter?accent:navy);
             btn.HorizontalContentAlignment=HorizontalAlignment.Stretch;btn.Padding=Space(12,11,12,11);Add(nav,btn,5);
         }
+        if(home){chosen=null;Overview();return;}
         var shown=BuildCatalog();
         var current=shown.FirstOrDefault(e=>e.Id==chosen)??shown.FirstOrDefault();
         chosen=current==null?null:current.Id;
@@ -155,25 +170,13 @@ public partial class PortBook : Window {
             if(current==null)Add(view,T(search.Text.Length>0?"没有匹配的账号":"先选择应用，再填写账号",18,ink,true),24);
             if(current==null){AccountTemplates();return;}
         }else if(current==null){
-            if(book.Items.Count==0&&filter==0&&!HasCriteria){
-                Add(view,T("在这台电脑上开始",23,ink,true),36);
-                var manual=new StackPanel();
-                Add(manual,T("第一次使用 PortBook",16,ink,true));
-                Add(manual,T("手动填写服务器地址和账号。也可以先建档，以后再设置 SSH 密钥。",13,muted),7);
-                Add(manual,B("手动添加服务器",()=>Edit(null),green,"White"),15);
-                Add(view,Box(manual),18);
-                var existing=new StackPanel();
-                Add(existing,T("另一台电脑已经能连接服务器",16,ink,true));
-                Add(existing,T("向那台电脑申请访问，让本机的终端或 AI 助手也能连接同一台服务器。",13,muted),7);
-                Add(existing,B("为这台电脑申请 SSH 访问",()=>PairDevices(),"#DDF4EB",green),14);
-                Add(existing,B("已收到授权文件，直接导入",()=>PairDevices(null,true)),8);
-                Add(view,Box(existing),12);
-            }else{Add(view,T("这里还没有匹配的记录",18,ink,true),36);Add(view,T("切换目录、调整搜索词或新增一条记录。",13,muted),8);}
+            Add(view,T("这里还没有匹配的记录",18,ink,true),36);
+            Add(view,T("切换目录、调整搜索词或新增一条记录。",13,muted),8);
             return;
         }
         Render(current);
     }
-    bool Matches(Entry e,int i){return i==5?e.Archived:!e.Archived&&(i==0||i==4&&e.Attention||e.Kind==filters[i]);}
+    bool Matches(Entry e,int i){return i!=Home&&(i==5?e.Archived:!e.Archived&&(i==0||i==4&&e.Attention||e.Kind==filters[i]));}
     Entry SourceOf(Entry e){
         return String.IsNullOrEmpty(e.SourceId)?null:book.Items.FirstOrDefault(x=>x.Server&&x.Id==e.SourceId);
     }
@@ -422,7 +425,16 @@ public partial class PortBook : Window {
             fields["due"].IsEnabled=never.IsEnabled=fields["name"].IsEnabled=false;
             Add(form,T("此记录的名称和到期日由 CertD 同步。",12,muted),7);
         }
-        field(form,"price","续费金额和币种",e.Price);field(form,"cycle","计费周期",e.Cycle);
+        field(form,"price","每个周期的续费金额和币种 · 如 120 元、USD 15 或 HKD 80",e.Price);
+        field(form,"cycle","计费周期 · 如 月付、季付、半年付、年付 或 2 年",e.Cycle);
+        var estimate=T("",12,muted);Add(form,estimate,6);
+        Action preview=()=>{
+            estimate.Visibility=(string)type.SelectedItem=="服务器"?Visibility.Visible:Visibility.Collapsed;
+            var fee=ServerFee.Parse(fields["price"].Text,fields["cycle"].Text);
+            estimate.Text=fee.Reason??("按此单价折算每月 "+fee.Code+" "+ServerFee.Display(fee.Monthly));
+        };
+        fields["price"].TextChanged+=(s,a)=>preview();fields["cycle"].TextChanged+=(s,a)=>preview();
+        type.SelectionChanged+=(s,a)=>preview();preview();
         var auto=new ComboBox{ItemsSource=new[]{"待确认","自动","手动","不续费"},SelectedValue=e.Auto,Padding=new Thickness(8)};
         Add(form,T("续费方式（仅记录）",13,muted),12);Add(form,auto,5);
         if(!renewal)field(form,"notes","备注 · 请勿填写密码或密钥",e.Notes);

@@ -98,6 +98,7 @@ internal static class Tests {
             Preview(book,Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"first-use.png"));
             AccessTests(book,folder);
             PortBook.CatalogTests(folder,Check);
+            PortBook.OverviewTests(folder,Check);
             var first=new Entry{Id=Guid.NewGuid().ToString("N"),Name="开发环境",Kind="服务器",User="demo",Port="2222",Host="alpha.example.com",DockerEnabled=true,Exclude="redis",Portal="https://example.com",TailName="studio",NoDue=true};
             var other=first.Copy();other.Id=Guid.NewGuid().ToString("N");other.Host="beta.example.org";other.Name="测试环境";other.Exclude=null;
             Book.Endpoint(first);Book.ValidateSettings(first);
@@ -160,6 +161,7 @@ public partial class PortBook {
         var cert=new Entry{Id="ssl",Name="证书",Kind="证书",SourceId=host.Id,CertDomain="*.example.net",Host="app.example.net",Due=due(15)};
         data.Items.AddRange(new[]{host,other,web,more,proxy,api,expired,unknown,archived,cert});
         var app=new PortBook(data);
+        app.Navigate(0);
         Func<string,Button> button=label=>Tests.Find<Button>(app.view).Single(x=>Equals(x.Content,label)||
             x.Content is DockPanel&&((DockPanel)x.Content).Children.OfType<TextBlock>().Any(y=>y.Text==label));
         Action<string> click=label=>button(label).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -202,5 +204,74 @@ public partial class PortBook {
         check(app.chosen==cert.Id&&app.filter==2&&count("30 天内到期")=="01","linked certificates");
         app.Navigate(5);
         check(app.chosen==archived.Id&&app.list.Children.Count==1,"archive separate");
+    }
+    internal static void OverviewTests(string folder,Action<bool,string> check){
+        var book=new Book(Path.Combine(folder,"overview.dat"));book.Load();
+        Func<int,string> day=n=>DateTime.Today.AddDays(n).ToString("yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture);
+        Func<string,int,string,string,Entry> server=(name,delta,price,period)=>new Entry{
+            Name=name,Id=Guid.NewGuid().ToString("N"),Kind="服务器",Price=price,Cycle=period,
+            Host="demo.example.net",Port="22",User="demo",Due=day(delta),Role="网站服务",Provider="示例云"};
+        var front=server("博客主站",0,"CNY 1,200.00","年付");
+        var storage=server("图片存储",7,"USD 15","季付");
+        var backup=server("备份节点",30,"48 元","半年付");
+        var expired=server("开发环境",-1,"999 元","每月");
+        var standby=server("临时节点",45,"80 元","月付");standby.Auto="不续费";
+        var unknown=server("测试节点",60,"$9","月付");unknown.Due="";
+        var archived=server("隐藏记录",1,"123 元","月付");archived.Archived=true;
+        var api=new Entry{Id="api",Name="翻译接口",Kind="API",Due=day(12),Provider="示例平台",Price="USD 200",Cycle="月付"};
+        var cert=new Entry{Id="cert",Name="网站证书",Kind="证书",Due=day(23),Provider="CertD",Host="demo.example.org"};
+        var account=new Entry{Id="acc",Name="控制台",Kind="账号密码",Due=day(3),NoDue=true,User="sample",Notes="private-note"};
+        book.Items.AddRange(new[]{storage,front,backup,expired,standby,unknown,api,cert,account,archived});
+        check(ServerFee.For(front).Monthly==100m&&ServerFee.For(backup).Annual==96m,"yearly and semiannual costs");
+        check(ServerFee.For(storage).Monthly==5m&&ServerFee.Parse("HK$ 20","2 年").Annual==10m,"quarter and two year charges");
+        check(ServerFee.For(expired).Reason!=null&&ServerFee.For(standby).Reason!=null&&ServerFee.For(archived).Reason!=null,"fee exclusions");
+        check(ServerFee.For(unknown).Reason!=null&&ServerFee.Parse("¥20","月付").Reason!=null&&ServerFee.Parse("12","月付").Reason!=null,"ambiguous currency");
+        check(ServerFee.Parse("USD 1,00","每月").Reason!=null&&ServerFee.Parse("CNY 10元","每年").Reason!=null&&ServerFee.Parse("10元","按量").Reason!=null,"invalid payment fields");
+        check(ServerFee.Display(ServerFee.Parse("1 元","季付").Monthly)=="0.33"&&ServerFee.Parse("1 元","季付").Annual==4m,"round only when displayed");
+        check(TimelineItems(book.VisibleItems,30).SequenceEqual(new[]{front,storage,api,backup}),"sorted timeline boundaries");
+        book.ShowCertificates(true);
+        check(TimelineItems(book.VisibleItems,90).Count==6&&TimelineItems(book.Items,0).Count==6,"unlimited timeline and archive exclusion");
+        var app=new PortBook(book);
+        Func<string,bool> has=label=>Tests.Find<TextBlock>(app.view).Any(x=>x.Text==label);
+        Action<string> click=label=>Tests.Find<Button>(app.view).Single(x=>Equals(x.Content,label)||
+            (x.Content is DependencyObject&&Tests.Find<TextBlock>((DependencyObject)x.Content).Any(y=>y.Text==label)))
+            .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        check(app.filter==Home&&app.left.Visibility==Visibility.Collapsed&&!has("隐藏记录")&&!has("private-note"),"homepage default and privacy");
+        check(has("108.00")&&has("5.00")&&has("CNY")&&has("USD"),"currency groups and totals");
+        var grid=(Grid)app.Content;app.Content=null;grid.Background=app.Background;
+        grid.SetValue(System.Windows.Documents.TextElement.FontFamilyProperty,app.FontFamily);
+        Tests.Render(grid,Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"overview.png"),1170,780);
+        click("年化");
+        check(has("1,296.00")&&has("60.00"),"annual switch");
+        click("查看明细及未计入原因");
+        check(has("已标记不续费")&&has("请明确金额和币种，如 120 元或 USD 15"),"fee details");
+        click("90 天");click("下一页");
+        check(app.offset==5&&has("临时节点"),"timeline pagination");
+        click("上一页");
+        Tests.Render(grid,Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"overview-narrow.png"),940,620);
+        click("网站证书");
+        check(app.chosen==cert.Id&&app.filter==2&&app.left.Visibility==Visibility.Visible,"open dated certificate");
+        app.Navigate(Home);app.showFees=false;app.Refresh();
+        click("已过期");
+        check(app.filter==4&&app.slice==Slice.Expired&&app.chosen==expired.Id,"open expired list");
+        app.Navigate(Home);
+        Tests.Find<Button>(app.view).First(x=>Equals(x.ToolTip,"查看30 天内到期")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        check(app.filter==0&&app.slice==Slice.Soon&&app.list.Children.Count==5,"overview count matches catalog");
+        front.Hold=true;
+        cert.SourceId=front.Id;cert.CertDomain="*.example.org";cert.Certd=new CertdReport{state="active",task="error",expires=day(23)+" 12:00:00"};
+        app.Navigate(Home);click("主机待核验");
+        check(app.chosen==front.Id&&app.list.Children.Count==1,"host review scope");
+        app.Navigate(Home);click("CertD 异常");
+        check(app.chosen==cert.Id&&app.list.Children.Count==1,"certificate warning scope");
+        app.Navigate(4);
+        check(app.list.Children.Count==7,"multiple issues on a single asset count once");
+        var sameDay=front.Copy();sameDay.Id="same";sameDay.Name="当天另一项";
+        check(TimelineItems(new[]{front,sameDay,storage},30).Take(2).All(x=>x.Days==0),"same-day deadlines");
+        app.Navigate(Home);app.FindRecords();
+        check(app.filter==0&&app.left.Visibility==Visibility.Visible,"search opens catalog");
+        book.Items.Clear();book.Items.Add(cert);book.ShowCertificates(false);app.Navigate(Home);
+        check(!has("网站证书")&&has("当前没有可显示的资产"),"hidden only");
+        book.Items.Add(archived);app.Refresh();click("查看已归档记录");
+        check(app.chosen==archived.Id&&!File.Exists(book.PathName),"archived only, no data changes");
     }
 }
