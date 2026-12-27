@@ -7,8 +7,8 @@ using System.Reflection;
 
 [assembly:AssemblyTitle("PortBook")]
 [assembly:AssemblyProduct("PortBook Community")]
-[assembly:AssemblyVersion("0.5.1.0")]
-[assembly:AssemblyFileVersion("0.5.1.0")]
+[assembly:AssemblyVersion("0.5.2.0")]
+[assembly:AssemblyFileVersion("0.5.2.0")]
 
 public partial class Book {
     public static bool CertName(string name){
@@ -90,7 +90,7 @@ public partial class PortBook {
                 Name=d,Host=h,CertDomain=d,Provider="CertD",Role=server.Name};
             else if(entry.Host!=h)throw new Exception("该证书已关联。请在证书详情编辑检查域名。");
             book.ShowCertificates(true);certSwitch.IsChecked=true;book.Put(entry);
-            filter=2;chosen=entry.Id;search.Clear();Refresh();dialog.Close();
+            Navigate(2,entry.Id);dialog.Close();
             status.Text="已关联。点击「同步状态」读取证书。";
         },green,"White"));
         Add(row,B("取消",dialog.Close));dialog.ShowDialog();

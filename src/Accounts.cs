@@ -51,7 +51,7 @@ public partial class PortBook {
         if(e.Container!=null){
             var owner=book.Items.FirstOrDefault(x=>x.Server&&x.Id==e.SourceId);
             Info(panel,"所属服务器",owner==null?"未关联":owner.Name+" · "+owner.Host);
-            Info(panel,"Docker 容器",e.Container+"  ·  "+(e.ContainerState=="running"?"运行中":e.ContainerState=="missing"?"已找不到，保留记录":e.ContainerState));
+            Info(panel,"Docker 容器",e.Container+"  ·  "+(e.ContainerState=="running"?"运行中":e.ContainerState=="missing"?"已找不到，保留记录":Show(e.ContainerState,"状态未知")));
             if(e.OverrideNeed!=null)Info(panel,"登录需求",e.Requirement()+"  ·  手动设置");
         }
         if(e.Requirement()!="无需密码"||!String.IsNullOrEmpty(e.User))Info(panel,"登录账号",e.User,true);

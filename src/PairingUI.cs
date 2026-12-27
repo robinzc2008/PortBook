@@ -141,7 +141,7 @@ public partial class PortBook {
                 "\n\n仅在核对码相同时导入，已有记录保持不变。","导入服务器",MessageBoxButton.OKCancel,MessageBoxImage.Question,MessageBoxResult.Cancel)!=MessageBoxResult.OK)return;
             foreach(var item in fresh)Pairing.SaveHosts(item,receipt.Grants.Single(g=>g.Id==item.Id));
             app.book.AddServers(fresh);
-            app.chosen=fresh[0].Id;app.filter=1;app.search.Clear();app.Refresh();
+            app.Navigate(1,fresh[0].Id);
             app.status.Text="已导入 "+fresh.Count+" 台服务器。点「打开 SSH」登录，或「复制 SSH 命令」交给本机 AI 助手。";
             window.Close();
         }

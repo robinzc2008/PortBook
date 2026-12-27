@@ -98,8 +98,8 @@ public partial class PortBook {
             if(!book.Items.Contains(nas)||OwnedWindows.Count>0){status.Text="记录正在编辑，请稍后再同步。";return;}
             int total=book.MergeDocker(nas,rows,route.UseTail()?"上次 · Tailscale":"上次 · 主地址");
             int sites=book.Items.Where(x=>x.Account&&x.SourceId==nas.Id&&x.ProxyUrl!=null).Select(x=>x.Container).Distinct().Count();
-            filter=Accounts;chosen=book.Items.Where(x=>x.SourceId==nas.Id&&x.Account&&!x.Archived).Select(x=>x.Id).FirstOrDefault();search.Clear();
-            Refresh();
+            if(filter==Accounts&&sourceId==nas.Id)Refresh();
+            else Navigate(Accounts,null,nas.Id);
             status.Text=NasRoute.Describe(route)+"  ·  已同步 "+total+" 个容器  ·  已匹配 "+sites+" 个反代入口";
         }catch(Exception ex){status.Text="同步失败，保留原有记录。"+ex.Message;}
         finally{syncing=false;}
