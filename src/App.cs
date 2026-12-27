@@ -55,7 +55,7 @@ public partial class PortBook : Window {
     public PortBook(Book data){
         book=data;
 
-        this.Title="PortBook v0.5.0    /    通用版";
+        this.Title="PortBook v0.5.1    /    通用版";
         revealTimer.Tick+=(s,a)=>HidePassword();
         PreviewKeyDown+=(s,a)=>{if(a.Key==Key.Escape)HidePassword();};
         Deactivated+=(s,a)=>HidePassword();
@@ -78,14 +78,17 @@ public partial class PortBook : Window {
             }catch(Exception ex){showCerts.IsChecked=book.CertificatesEnabled;status.Text="无法保存显示设置 · "+ex.Message;}
         };
         certSwitch=showCerts;
-        Add(foot,B("新电脑授权",PairDevices,accent,navy));
+        var access=B("让新电脑连服务器",()=>PairDevices(),accent,navy);
+        access.Padding=Space(8,10,8,10);
+        access.ToolTip="让你在另一台电脑上也能用 SSH 或 AI 助手连接服务器";
+        Add(foot,access);
         Add(foot,showCerts,10);
         Add(foot,B("导出到期日历",Export,"#244457","White"));
         Add(foot,B("锁定并退出",Close,"#244457","White"),8);
         DockPanel.SetDock(foot,Dock.Bottom);side.Children.Add(foot);
         var head=new StackPanel();
         Add(head,T("◈  PortBook",21,accent,true),6);
-        Add(head,T("v0.5.0 · 通用版",13,"#C6DFEB"),6);
+        Add(head,T("v0.5.1 · 通用版",13,"#C6DFEB"),6);
         Add(head,nav,39);
         side.Children.Add(Scroll(head));
         layout.Children.Add(Box(side,navy,16,0));
@@ -158,9 +161,17 @@ public partial class PortBook : Window {
         }else if(current==null){
             if(book.Items.Count==0&&filter==0){
                 Add(view,T("在这台电脑上开始",23,ink,true),36);
-                Add(view,T("从另一台电脑获取 SSH 授权，或点击「新增」建立第一条记录。",14,muted),10);
-                Add(view,B("添加服务器",()=>Edit(null),green,"White"),20);
-                Add(view,B("新电脑授权",PairDevices),10);
+                var manual=new StackPanel();
+                Add(manual,T("第一次使用 PortBook",16,ink,true));
+                Add(manual,T("手动填写服务器地址和账号。也可以先建档，以后再设置 SSH 密钥。",13,muted),7);
+                Add(manual,B("手动添加服务器",()=>Edit(null),green,"White"),15);
+                Add(view,Box(manual),18);
+                var existing=new StackPanel();
+                Add(existing,T("另一台电脑已经能连接服务器",16,ink,true));
+                Add(existing,T("向那台电脑申请访问，让本机的终端或 AI 助手也能连接同一台服务器。",13,muted),7);
+                Add(existing,B("为这台电脑申请 SSH 访问",()=>PairDevices(),"#DDF4EB",green),14);
+                Add(existing,B("已收到授权文件，直接导入",()=>PairDevices(null,true)),8);
+                Add(view,Box(existing),12);
             }else{Add(view,T("这里还没有匹配的记录",18,ink,true),36);Add(view,T("切换目录、调整搜索词或新增一条记录。",13,muted),8);}
             return;
         }
@@ -242,6 +253,7 @@ public partial class PortBook : Window {
                 Add(info,Pair(T("密钥路径与公钥记录已核对",12,green),B("复制 SSH 命令",()=>{
                     if(NasRoute.Automatic(e))NasAction(e,r=>CopyValue("ssh.exe "+Book.Arguments(r)));else CopyValue(cmd);
                 })),14);
+                Add(info,B("允许新电脑连接此服务器",()=>PairDevices(e),"#DDF4EB",green),10);
             }catch(Exception ex){Add(info,T(ex.Message,12,amber),12);}
         }else if(e.Api){
             Info(info,"API Key",String.IsNullOrEmpty(e.Secret)?"未保存":"已加密保存");

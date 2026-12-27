@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Markup;
 using System.Reflection;
 using System.Text;
@@ -20,11 +21,69 @@ internal static class Tests {
         var root=(FrameworkElement)window.Content;window.Content=null;
         ((System.Windows.Controls.Grid)root).Background=window.Background;
         root.SetValue(System.Windows.Documents.TextElement.FontFamilyProperty,window.FontFamily);
-        root.Measure(new Size(1170,770));root.Arrange(new Rect(0,0,1170,770));root.UpdateLayout();
-        var target=new RenderTargetBitmap(1170,770,96,96,PixelFormats.Pbgra32);
+        Render(root,file,1170,770);
+    }
+    static void Render(FrameworkElement root,string file,int width,int height){
+        root.Measure(new Size(width,height));root.Arrange(new Rect(0,0,width,height));root.UpdateLayout();
+        var target=new RenderTargetBitmap(width,height,96,96,PixelFormats.Pbgra32);
         target.Render(root);
         var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(target));
         using(var output=File.Create(file))encoder.Save(output);
+    }
+    static IEnumerable<T> Find<T>(DependencyObject element) where T:DependencyObject{
+        if(element is T)yield return (T)element;
+        foreach(var child in LogicalTreeHelper.GetChildren(element).OfType<DependencyObject>())
+            foreach(var found in Find<T>(child))yield return found;
+    }
+    static void AccessTests(Book book,string folder){
+        var app=new PortBook(book);
+        var owner=new Window();
+        var panel=new PortBook.AccessPanel(app,owner);
+        Func<string,Button> button=label=>Find<Button>(panel.Root).SingleOrDefault(x=>Equals(x.Content,label));
+        Action<string> click=label=>button(label).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Action<string> preview=name=>{
+            panel.Root.SetValue(System.Windows.Documents.TextElement.FontFamilyProperty,app.FontFamily);
+            Render(panel.Root,Path.Combine(AppDomain.CurrentDomain.BaseDirectory,name+".png"),650,695);
+        };
+        Check(button("保存本机的申请文件")!=null&&button("打开新电脑的申请文件")==null,"start as new device");
+        preview("request");
+        click("我有授权文件，去导入");
+        Check(button("选择授权文件并核对")!=null&&button("保存本机的申请文件")==null,"go directly to import");
+        click("返回第一步，生成申请文件");
+        click("这是原电脑，我来批准访问");
+        Check(Find<TextBlock>(panel.Root).Any(x=>x.Text.Contains("本机还没有服务器")),"no servers hint");
+        panel=new PortBook.AccessPanel(app,owner,null,true);
+        Check(button("选择授权文件并核对")!=null,"import shortcut");
+        var key=Path.Combine(folder,"example");
+        var wire=new byte[51];wire[3]=11;wire[18]=32;
+        Encoding.ASCII.GetBytes("ssh-ed25519").CopyTo(wire,4);
+        var raw=Convert.ToBase64String(wire);
+        var line="ssh-ed25519 "+raw;
+        File.WriteAllText(key,"fixture");File.WriteAllText(key+".pub",line);
+        File.WriteAllText(key+".hosts","alpha.example.com "+line);
+        var server=new Entry{Id="one",Kind="服务器",Name="开发环境",Host="alpha.example.com",Port="22",User="demo",
+            Key=key,Hosts=key+".hosts",HostPrint=Pairing.Print(raw),Fingerprint=Pairing.Print(raw)};
+        var held=server.Copy();held.Id="two";held.Hold=true;held.Name="暂停环境";
+        var hidden=server.Copy();hidden.Id="three";hidden.Archived=true;hidden.Name="已归档环境";
+        book.Items.AddRange(new[]{server,held,hidden});
+        var req=new DeviceRequest{Device="LAPTOP",Version="PB-REQUEST-1",PublicKey=raw};
+        panel=new PortBook.AccessPanel(app,owner);
+        Check(button("打开新电脑的申请文件")!=null&&!Find<CheckBox>(panel.Root).Any(),"review before selection");
+        panel.ReviewRequest(req);
+        var box=Find<CheckBox>(panel.Root).Single();
+        Check(!button("请先勾选服务器").IsEnabled&&box.IsChecked==false,"no automatic grant");
+        Check(Find<TextBlock>(panel.Root).Any(x=>x.Text.Contains(held.Name))&&!Find<TextBlock>(panel.Root).Any(x=>x.Text.Contains(hidden.Name)),"locked and archived servers");
+        box.IsChecked=true;
+        Check(button("核对并授权 1 台服务器，保存授权文件").IsEnabled,"selected server count");
+        preview("approve");
+        box.IsChecked=false;
+        Check(!button("请先勾选服务器").IsEnabled,"uncheck all");
+        held.Hold=false;
+        panel=new PortBook.AccessPanel(app,owner,server);
+        panel.ReviewRequest(req);
+        Check(Find<CheckBox>(panel.Root).Count()==1&&!Find<TextBlock>(panel.Root).Any(x=>x.Text.Contains(held.Name)),"server context limited to one");
+        Check(!File.Exists(book.PathName),"navigation did not persist data");
+        book.Items.Clear();
     }
     [STAThread]
     static int Main(string[] args){
@@ -37,6 +96,7 @@ internal static class Tests {
             var book=new Book(Path.Combine(folder,"test.dat"));book.Load();
             Check(book.Items.Count==0&&!File.Exists(book.PathName),"blank install");
             Preview(book,Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"first-use.png"));
+            AccessTests(book,folder);
             var first=new Entry{Id=Guid.NewGuid().ToString("N"),Name="开发环境",Kind="服务器",User="demo",Port="2222",Host="alpha.example.com",DockerEnabled=true,Exclude="redis",Portal="https://example.com",TailName="studio",NoDue=true};
             var other=first.Copy();other.Id=Guid.NewGuid().ToString("N");other.Host="beta.example.org";other.Name="测试环境";other.Exclude=null;
             Book.Endpoint(first);Book.ValidateSettings(first);
