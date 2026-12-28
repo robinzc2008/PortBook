@@ -1,5 +1,7 @@
 # PortBook · v1.1.0
 
+**[下载 PortBook.exe · Windows x64](https://github.com/robinzc2008/PortBook/releases/download/v1.1.0/PortBook.exe)**　·　[发布说明](https://github.com/robinzc2008/PortBook/releases/tag/v1.1.0)　·　[SHA-256 校验文件](https://github.com/robinzc2008/PortBook/releases/download/v1.1.0/PortBook.exe.sha256)
+
 **把服务器、网站账号、API 密钥和证书放进同一本 Windows 本地账簿。** 打开首页就能看到下一笔续费、待补的资料和常用服务。没有服务器也可以单独记账号或 API。
 
 [快速上手](#start) · [管理账号与密钥](#accounts) · [日常管理](#daily) · [到期提醒](#reminders) · [服务同步](#services) · [安全设置](#security) · [备份与换机](#transfer) · [常见问题](#faq) · [源码构建](#build) · [版本记录](CHANGELOG.md)
@@ -16,7 +18,7 @@
 
 **环境**　Windows 11 x64、.NET Framework 4.8、已配置的 Windows Hello。手动建档无需 NAS、Docker 或云服务账号。
 
-- **已经拿到程序包**　先核对来源和提供方公布的 SHA-256，再把压缩包解压到固定目录，运行 `PortBook.exe`。v1.1.0 未做代码签名。压缩包里不应有别人的账簿或私钥。
+- **直接运行 Windows 版**　[下载 PortBook.exe](https://github.com/robinzc2008/PortBook/releases/download/v1.1.0/PortBook.exe)，保存到固定目录，无需安装或解压。v1.1.0 未做代码签名，Windows 可能提示发布者未知。在文件所在目录打开 PowerShell，运行 `Get-FileHash .\PortBook.exe -Algorithm SHA256`，与[发布说明](https://github.com/robinzc2008/PortBook/releases/tag/v1.1.0)中的结果核对。确认来源可信、结果一致后再双击启动。
 - **从 GitHub 获取源码**　GitHub 的 **Code → Download ZIP** 提供源代码。解压后按[源码构建](#build)生成程序。只运行编译好的程序，电脑上无需安装 Python。
 - **从通用版 v0.9 或 v1.0 升级**　保存编辑，右键托盘图标选择「完全退出」，在原目录替换程序。用同一个 Windows 账户打开，已有记录和外观设置会保留。升级本身不会打开新增的安全选项。
 
@@ -318,7 +320,8 @@ v1 文件由 Windows 系统加密组件处理。每个文件使用独立随机�
 
 | 遇到的情况 | 先检查这里 |
 | --- | --- |
-| 下载并解压了 GitHub ZIP，找不到程序 | 这是源码压缩包。[按下方步骤编译](#build)，完成后找 `dist\PortBook.exe`。 |
+| 下载了 GitHub ZIP，找不到程序 | 这是源码压缩包。可以[直接下载 Windows 版](https://github.com/robinzc2008/PortBook/releases/download/v1.1.0/PortBook.exe)，或[从源码构建](#build)。 |
+| Mac 可以直接打开吗？ | 当前版本依赖 Windows 桌面组件、Windows Hello 和 Windows 数据保护功能，暂不支持 macOS。 |
 | 无法通过 Windows Hello | 打开 Windows「设置 → 账户 → 登录选项」，确认当前用户已设置可用的 PIN、指纹或人脸，再重试。 |
 | 找不到刚保存的账号 | 清除搜索和筛选，检查是否只查看某一台服务器的关联账号，或记录是否已归档。 |
 | 「打开 SSH」是灰色的 | 检查私钥、同名公钥、主机信任文件和主机指纹。只有到期信息也能保存，连接还需要完整配置。 |
