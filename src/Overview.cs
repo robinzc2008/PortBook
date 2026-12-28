@@ -15,6 +15,8 @@ public partial class PortBook {
     static FrameworkElement OverviewIcon(string name,string color,double size){
         string shape;
         switch(name){
+            case "settings":shape="M3,6 H9 M15,6 H21 M3,18 H5 M11,18 H21 M12,3 A3,3 0 1 1 11.99,3 M8,15 A3,3 0 1 1 7.99,15";break;
+            case "bell":shape="M3,17 H21 L19,14 V10 Q19,3 12,3 Q5,3 5,10 V14 Z M10,20 Q12,23 14,20";break;
             case "folder":shape="M2,7 Q2,4 5,4 H9 L12,7 H19 Q22,7 22,10 V17 Q22,20 19,20 H5 Q2,20 2,17 Z M2,10 H22";break;
             case "tag":shape="M3,4 H12 L22,14 L14,22 L3,11 Z M8,7 A1.3,1.3 0 1 1 7.99,7";break;
             case "sort":shape="M3,5 H15 M3,11 H12 M3,17 H9 M18,4 V20 M14,16 L18,20 L22,16";break;

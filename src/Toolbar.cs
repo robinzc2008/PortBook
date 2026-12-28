@@ -50,7 +50,10 @@ public partial class PortBook {
         add("calendar","导出到期日历",Export);
         add("backup","备份与恢复",BackupDialog);
         add("laptop","让新电脑连服务器",()=>PairDevices());
-        add("lock","锁定并退出",Close);
+        add("settings","设置中心",ShowSettings);
+        if(desktop!=null)add("bell","查看 "+desktop.Horizon+" 天内到期的资产",()=>Navigate(0,null,null,Slice.Reminder));
+        add("lock","锁定到托盘",LockToTray);
+        add("lock","锁定并退出",ExitBook);
         return menu;
     }
     void OpenQuickMenu(){

@@ -58,11 +58,14 @@ public partial class Book {
     static readonly JavaScriptSerializer Json=new JavaScriptSerializer();
     public Book(string path){PathName=path;}
     public bool CertificatesEnabled {get;private set;}
+    internal event Action Changed;
+    void NotifyChange(){if(Changed!=null)Changed();}
     string PreferencesPath {get{return PathName+".certificates";}}
     public void ShowCertificates(bool enabled){
         Directory.CreateDirectory(Path.GetDirectoryName(PathName));
         File.WriteAllText(PreferencesPath,enabled?"on":"off");
         CertificatesEnabled=enabled;
+        NotifyChange();
     }
     public IEnumerable<Entry> VisibleItems {
         get{return Items.Where(e=>CertificatesEnabled||e.Kind!="证书");}
@@ -98,6 +101,7 @@ public partial class Book {
         if(File.Exists(PathName))File.Replace(tmp,PathName,PathName+".previous");
         else File.Move(tmp,PathName);
         Items=next;
+        NotifyChange();
     }
     public static string ReadPrint(string path,bool host,string addr){
         if(!File.Exists(path))return null;

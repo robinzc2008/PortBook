@@ -10,7 +10,7 @@ public partial class PortBook {
     bool navigating;
     string sourceId;
     Action returnToServer;
-    enum Slice { All, Soon, Expired, Unknown, Saved, Missing, Held, CertWarning }
+    enum Slice { All, Soon, Expired, Unknown, Saved, Missing, Held, CertWarning, Reminder }
     Slice slice;
     bool HasCriteria{get{return sourceId!=null||slice!=Slice.All||HasLabels||!String.IsNullOrWhiteSpace(search.Text);}}
     static string Caption(Slice value){
@@ -22,10 +22,12 @@ public partial class PortBook {
             case Slice.Missing:return "待补密码";
             case Slice.Held:return "主机待核验";
             case Slice.CertWarning:return "CertD 异常";
+            case Slice.Reminder:return "到期提醒";
             default:return "全部账号";
         }
     }
-    static bool InSlice(Entry e,Slice part){
+    bool InSlice(Entry e,Slice part){
+        if(part==Slice.Reminder)return DesktopOptions.Eligible(e)&&e.Days>=0&&e.Days<=(desktop==null?7:desktop.Horizon);
         if(part==Slice.All)return true;
         if(e.Archived)return false;
         if(part==Slice.Held)return e.Server&&e.Hold;
@@ -99,7 +101,8 @@ public partial class PortBook {
             }
         }
         if(slice!=Slice.All){
-            Add(summary,Pair(T(Caption(slice),12,green,true),SummaryAction("取消条件",()=>SelectSlice(Slice.All))),6);
+            var title=slice==Slice.Reminder?(desktop==null?7:desktop.Horizon)+" 天内到期":Caption(slice);
+            Add(summary,Pair(T(title,12,green,true),SummaryAction("取消条件",()=>SelectSlice(Slice.All))),6);
         }
     }
     string ServerLabel(Entry server){
@@ -132,7 +135,7 @@ public partial class PortBook {
             Add(view,totals);
         }
         var result=scope.Where(e=>InSlice(e,slice));
-        var shown=organization.Sorted(result,filter,slice==Slice.Soon||slice==Slice.Expired||filter==4,shortcuts).ToList();
+        var shown=organization.Sorted(result,filter,slice==Slice.Soon||slice==Slice.Expired||slice==Slice.Reminder||filter==4,shortcuts).ToList();
         ShowSummary(shown.Count,choices);
         return shown;
     }

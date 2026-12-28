@@ -223,6 +223,26 @@ internal static class Tests {
             var app=new Application();
             using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("Theme.xaml"))
                 app.Resources=(ResourceDictionary)XamlReader.Load(stream);
+            if(args.Length==1&&args[0]=="--tray-smoke"){
+                app.ShutdownMode=ShutdownMode.OnExplicitShutdown;
+                string temp=Path.Combine(folder,"locked.dat");
+                File.WriteAllBytes(temp,new byte[]{7,8,9});
+                bool locked=false;
+                Exception issue=null;
+                using(var host=new PortBook.DesktopHost(app,temp,Guid.NewGuid().ToString("N"))){
+                    var timer=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromMilliseconds(450)};
+                    timer.Tick+=(sender,tick)=>{
+                        timer.Stop();
+                        try{locked=host.CheckLifecycle(folder,Check);}
+                        catch(Exception ex){issue=ex;}
+                        finally{app.Shutdown();}
+                    };
+                    timer.Start();host.Start(true);
+                }
+                if(issue!=null)throw issue;
+                Check(locked&&File.ReadAllBytes(temp).SequenceEqual(new byte[]{7,8,9}),"locked tray boot and shutdown with unreadable ledger");
+                return 0;
+            }
             var book=new Book(Path.Combine(folder,"test.dat"));book.Load();
             Check(book.Items.Count==0&&!File.Exists(book.PathName),"blank install");
             GuideTests(folder);
@@ -232,6 +252,7 @@ internal static class Tests {
             PortBook.OverviewTests(folder,Check);
             PortBook.ShortcutTests(folder,Check);
             PortBook.OrganizationTests(folder,Check);
+            PortBook.DesktopTests(folder,Check);
             PortBook.InterfaceTests(folder,Check);
             RestorePlanTests(folder);
             var first=new Entry{Id=Guid.NewGuid().ToString("N"),Name="开发环境",Kind="服务器",User="demo",Port="2222",Host="alpha.example.com",DockerEnabled=true,Exclude="redis",Portal="https://example.com",TailName="studio",NoDue=true};
@@ -449,6 +470,105 @@ public partial class PortBook {
         check(app.chosen==cert.Id&&app.filter==2&&count("30 天内到期")=="01","linked certificates");
         app.Navigate(5);
         check(app.chosen==archived.Id&&app.list.Children.Count==1,"archive separate");
+    }
+    internal sealed partial class DesktopHost {
+        internal bool CheckLifecycle(string folder,Action<bool,string> check){
+            bool locked=parked&&window==null&&icon!=null&&icon.Visible&&app.Windows.Count==0;
+            var sample=new Book(Path.Combine(folder,"mock.dat"));sample.Load();
+            Func<PortBook> open=()=>{
+                var pane=new PortBook(sample){ShowInTaskbar=false,WindowStartupLocation=WindowStartupLocation.Manual,
+                    Left=-30000,Top=-30000,ShowActivated=false};
+                pane.RememberGuide();
+                Attach(pane,false);
+                return pane;
+            };
+            var first=open();
+            check(window==first&&app.MainWindow==first,"desktop attaches synthetic view");
+            var edit=new Window{Owner=first,ShowInTaskbar=false,Left=-30000,Top=-30000,ShowActivated=false};
+            edit.Show();Exit();
+            check(window==first&&!exiting,"tray exit protects an owned editor");
+            edit.Close();Park();
+            check(first.retired&&first.desktop==null&&window==null&&app.MainWindow==null&&!exiting,"lock releases book window");
+            store.Store(new DesktopOptions{KeepInTray=true});
+            var second=open();
+            second.Close();
+            check(window==null&&second.retired&&!exiting&&icon.Visible,"close to tray is opt-in");
+            var third=open();Exit();
+            check(exiting&&third.retired&&window==null,"explicit exit overrides tray preference");
+            return locked;
+        }
+    }
+    internal static void DesktopTests(string folder,Action<bool,string> check){
+        var path=Path.Combine(folder,"desktop.dat");
+        var data=new Book(path);data.Load();
+        var store=new DesktopStore(path);
+        var today=DateTime.Today;
+        Func<int,string> day=n=>DesktopOptions.Day(today.AddDays(n));
+        check(!store.Current.KeepInTray&&!store.Current.Reminders&&!File.Exists(path+".desktop"),"desktop defaults avoid side effects");
+        var now=new Entry{Id="now",Kind="服务器",Host="secret.example.org",Name="不可展示项目",Due=day(0)};
+        var near=new Entry{Id="near",Kind="API",Name="接口",Due=day(7)};
+        var ssl=new Entry{Id="ssl",Kind="证书",Name="证书",Due=day(1)};
+        data.Items.AddRange(new[]{now,near,ssl,
+            new Entry{Id="later",Kind="服务器",Name="以后",Due=day(8)},
+            new Entry{Id="past",Kind="服务器",Name="过期",Due=day(-1)},
+            new Entry{Id="free",Kind="服务器",Name="长期",NoDue=true,Due=day(0)},
+            new Entry{Id="bad",Kind="服务器",Name="未填",Due="invalid"},
+            new Entry{Id="login",Kind="账号密码",Name="账号",Due=day(0)},
+            new Entry{Id="old",Kind="API",Name="归档",Archived=true,Due=day(0)}});
+        var host=new PortBook(data);
+        int tests=0,changes=0;
+        bool auto=false;
+        var ui=new DesktopPanel(host,store.Current,true,false,true,false,()=>tests++,(next,boot)=>{
+            next.Snapshot(data);store.Store(next);changes++;auto=boot;
+        });
+        Action<Button> click=button=>button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        check(ui.start.IsChecked==false&&!ui.days.IsEnabled&&ui.test.IsEnabled,"off by default");
+        click(ui.test);
+        check(tests==1&&changes==0&&store.Current.LastSent=="","test notification never commits");
+        ui.notify.IsChecked=true;ui.keep.IsChecked=true;ui.start.IsChecked=true;
+        ui.time.Text="24:10";click(ui.save);
+        check(changes==0&&ui.hint.Text.Contains("09:06"),"invalid time rejected");
+        ui.time.Text="09:06";click(ui.save);
+        check(changes==1&&auto&&store.Current.Minutes==546&&store.Current.KeepInTray,"simulated settings save");
+        var settings=new DesktopPanel(host,store.Current,true,true,true,false,()=>{},(o,b)=>{});
+        settings.Dialog.Content=null;
+        var frame=new Border{Child=settings.Root,Background=Paint(pale)};
+        frame.SetValue(System.Windows.Documents.TextElement.FontFamilyProperty,host.FontFamily);
+        Tests.Render(frame,Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"desktop.png"),588,640);
+        Tests.Render(frame,Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"desktop-small.png"),430,390);
+        check(settings.save.ActualHeight>0&&settings.save.TranslatePoint(new Point(0,settings.save.ActualHeight),frame).Y<=390,"actions stay visible");
+        var disabled=new DesktopPanel(host,store.Current,false,false,false,true,()=>{},(o,b)=>{});
+        check(!disabled.save.IsEnabled&&!disabled.test.IsEnabled&&!disabled.start.IsEnabled,"missing tray or corrupt preferences");
+        var before=today.AddHours(9).AddMinutes(5);
+        var at=before.AddMinutes(1);
+        check(store.Current.Notice(before)==null,"no early reminder");
+        var note=store.Current.Notice(at);
+        check(note.Contains("有 2 项")&&note.Contains("今天 1 项")&&!note.Contains(now.Name)&&!note.Contains(now.Host),"reminder scope and privacy");
+        string json=Book.Open(File.ReadAllBytes(path+".desktop"));
+        check(!json.Contains(now.Host)&&!json.Contains(now.Name)&&json.Contains(day(0)),"date-only cache");
+        host.Navigate(0,null,null,Slice.Reminder);
+        check(host.list.Children.Count==2&&host.chosen==now.Id,"notice target and ordering");
+        data.Changed+=()=>store.UpdateDates(data);
+        data.ShowCertificates(true);
+        check(store.Current.Notice(at).Contains("有 3 项"),"certificate preference updates snapshot");
+        var adjusted=near.Copy();adjusted.Due=day(60);data.Put(adjusted);
+        check(store.Current.Notice(at).Contains("有 2 项"),"ledger write updates snapshot");
+        bool failed=false;
+        try{store.Notify(at,n=>{throw new IOException();});}catch(IOException){failed=true;}
+        check(failed&&store.Current.Notice(at)!=null,"failed send does not consume reminder");
+        int sent=0;
+        check(store.Notify(at.AddHours(4),n=>sent++)&&sent==1,"catch-up after target time");
+        var restart=new DesktopStore(path);
+        check(!restart.Notify(at.AddHours(5),n=>sent++)&&sent==1,"no repeat after restart");
+        check(restart.Notify(at.AddDays(1),n=>sent++)&&sent==2,"new day recalculates");
+        check(!restart.Notify(at.AddDays(90),n=>sent++),"no message for empty window");
+        var off=restart.Current.Copy();off.Reminders=false;off.Snapshot(data);restart.Store(off);
+        check(new DesktopStore(path).Current.Dates.Length==0&&off.Notice(at)==null,"disable clears snapshot");
+        check(StartupOption.Command(@"C:\Sample App\Demo.exe")=="\"C:\\Sample App\\Demo.exe\" --tray","quoted startup path");
+        var raw=new byte[]{9,8,7};File.WriteAllBytes(path+".desktop",raw);
+        var bad=new DesktopStore(path);
+        bool refused=false;try{bad.Store(off);}catch(InvalidDataException){refused=true;}
+        check(refused&&bad.Unavailable&&File.ReadAllBytes(path+".desktop").SequenceEqual(raw),"corrupt preferences preserved");
     }
     internal static void OrganizationTests(string folder,Action<bool,string> check){
         var book=new Book(Path.Combine(folder,"organization.dat"));book.Load();

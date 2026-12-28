@@ -51,6 +51,7 @@ try {
   foreach ($png in $images) { $writer.Write($png) }
 } finally { $writer.Dispose() }
 $refs += "/win32icon:$icon"
+$refs += @('/r:System.Drawing.dll','/r:System.Windows.Forms.dll')
 if ($SelfTest) {
   $OutputName = Join-Path $out 'Tests.exe'
   $refs += @('/main:Tests',(Join-Path $PSScriptRoot 'tests\Tests.cs'))

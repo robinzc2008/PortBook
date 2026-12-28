@@ -63,6 +63,9 @@ public partial class PortBook : Window {
         this.Title="PortBook";
         revealTimer.Tick+=(s,a)=>HidePassword();
         PreviewKeyDown+=(s,a)=>{
+            if(a.Key==Key.OemComma&&Keyboard.Modifiers==ModifierKeys.Control){
+                a.Handled=true;if(!a.IsRepeat)ShowSettings();
+            }
             if(a.Key==Key.K&&Keyboard.Modifiers==ModifierKeys.Control){
                 a.Handled=true;if(!a.IsRepeat)OpenQuickMenu();
             }
@@ -117,7 +120,13 @@ public partial class PortBook : Window {
         Add(foot,access,14);
         Add(foot,FootAction("backup","备份与恢复",BackupDialog),6);
         Add(foot,FootAction("calendar","导出到期日历",Export),6);
-        Add(foot,FootAction("lock","锁定并退出",Close),6);
+        Add(foot,FootAction("settings","设置中心",ShowSettings),4);
+        var lockRow=Row();
+        var park=FootAction("lock","锁定到托盘",LockToTray);
+        park.ToolTip="关闭账簿窗口，恢复时重新验证 Windows Hello";Add(lockRow,park);
+        var quit=B("退出",ExitBook,"Transparent",muted);
+        quit.Padding=Space(9,7,9,7);quit.Margin=Space(3);quit.ToolTip="锁定并完全退出，停止后台提醒";Add(lockRow,quit);
+        Add(foot,lockRow,3);
         DockPanel.SetDock(foot,Dock.Bottom);side.Children.Add(foot);
         var head=new StackPanel();
         var help=B("?",ShowGuide,"#DDE3EF",muted);
@@ -130,6 +139,13 @@ public partial class PortBook : Window {
         Add(head,nav,16);
         side.SizeChanged+=(s,a)=>{
             compactNav=side.ActualHeight<724;
+            bool shortWindow=side.ActualHeight<624;
+            foreach(var button in foot.Children.OfType<Button>()){
+                button.Padding=Space(11,shortWindow?4:7,7,shortWindow?4:7);
+                button.Margin=Space(0,shortWindow?1:6);
+            }
+            showCerts.Margin=Space(10,shortWindow?6:14);
+            lockRow.Margin=Space(0,shortWindow?0:3);
             nav.Margin=Space(0,compactNav?8:16);
             foreach(var b in nav.Children.OfType<Button>())b.MinHeight=compactNav?28:35;
         };
@@ -382,8 +398,9 @@ public partial class PortBook : Window {
         status.Text="正在读取 CertD 状态…";
         try{
             var route=await Task.Run(()=>NasRoute.Select(nas));
+            if(retired)return;
             var report=await Task.Run(()=>CertdReport.Fetch(route,asset.CertDomain));
-            if(!book.Items.Contains(asset)||!book.Items.Contains(nas)||OwnedWindows.Count>0){
+            if(retired||!book.Items.Contains(asset)||!book.Items.Contains(nas)||OwnedWindows.Count>0){
                 status.Text="记录正在编辑或已更改，请稍后重新同步。";return;
             }
             var next=WithReport(asset,report);
@@ -411,7 +428,7 @@ public partial class PortBook : Window {
         status.Text="正在读取 "+e.Host+" 的 HTTPS 证书…";
         try{
             string due=await Task.Run(()=>Book.CheckCertificate(e.Host));
-            if(!book.VisibleItems.Contains(e)||OwnedWindows.Count>0){status.Text="记录正在编辑或已变更，请稍后再检查证书。";return;}
+            if(retired||!book.VisibleItems.Contains(e)||OwnedWindows.Count>0){status.Text="记录正在编辑或已变更，请稍后再检查证书。";return;}
             status.Text=e.Host+" 证书到期日 "+due;
             if(e.Linked&&e.Certd!=null){
                 var verified=e.Copy();
@@ -424,7 +441,7 @@ public partial class PortBook : Window {
                 status.Text="网站到期日已单独保存，续费提醒仍按 CertD 仓库计算。";
                 return;
             }
-            if(Confirm("已验证 "+e.Host+" 的 HTTPS 证书，是否将到期日更新为 "+due+"？")){
+            if(Confirm("已验证 "+e.Host+" 的 HTTPS 证书，是否将到期日更新为 "+due+"？")&&!retired){
                 var next=e.Copy();next.Due=due;next.NoDue=false;next.Checked=DateTime.Now.ToString("yyyy-MM-dd HH:mm")+" · 已验证 "+e.Host;Save(next);
             }
         }catch(Exception ex){status.Text="未更新证书日期 · "+ex.Message;}
@@ -569,14 +586,11 @@ public partial class PortBook : Window {
             using(var once=new System.Threading.Mutex(false,@"Local\PortBookCommunity")){
                 bool locked;
                 try{locked=once.WaitOne(0);}catch(System.Threading.AbandonedMutexException){locked=true;}
-                if(!locked){MessageBox.Show("PortBook 已打开，请从任务栏切换。");return 0;}
-                if(!Unlock())return 2;
-                var data=new Book(Path.Combine(Book.Folder,"assets.dat"));
-                data.Load();
-                var window=new PortBook(data);
-                if(window.GuidePending)window.ContentRendered+=window.FirstGuide;
-                app.MainWindow=window;app.ShutdownMode=ShutdownMode.OnMainWindowClose;
-                app.Run(window);
+                bool background=args.Length==1&&args[0]=="--tray";
+                if(!locked){if(!background)DesktopHost.Wake();return 0;}
+                try{
+                    using(var host=new DesktopHost(app,Path.Combine(Book.Folder,"assets.dat")))host.Start(background);
+                }finally{once.ReleaseMutex();}
             }
             return 0;
         }catch(Exception ex){

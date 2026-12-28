@@ -94,8 +94,9 @@ public partial class PortBook {
         status.Text="正在读取服务器的 Docker 列表…";
         try{
             var route=await Task.Run(()=>NasRoute.Select(nas));
+            if(retired)return;
             string rows=await Task.Run(()=>CertdReport.ReadNas(route,true));
-            if(!book.Items.Contains(nas)||OwnedWindows.Count>0){status.Text="记录正在编辑，请稍后再同步。";return;}
+            if(retired||!book.Items.Contains(nas)||OwnedWindows.Count>0){status.Text="记录正在编辑，请稍后再同步。";return;}
             int total=book.MergeDocker(nas,rows,route.UseTail()?"上次 · Tailscale":"上次 · 主地址");
             int sites=book.Items.Where(x=>x.Account&&x.SourceId==nas.Id&&x.ProxyUrl!=null).Select(x=>x.Container).Distinct().Count();
             if(filter==Accounts&&sourceId==nas.Id)Refresh();
