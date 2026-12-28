@@ -27,6 +27,8 @@ obj/
 *.ppk
 *.pbreq
 *.pbgrant
+*.pbbackup
+*.pbbackup.*
 *.ics
 *.previous
 *.certificates

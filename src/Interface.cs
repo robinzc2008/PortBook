@@ -20,7 +20,7 @@ public partial class PortBook {
         var row=Row();Add(row,logo);
         var title=new StackPanel{Margin=Space(9)};
         Add(title,T("PortBook",21,"White",true));
-        Add(title,T("v0.6.1   /   通用版",11,"#ABC5CB"),2);
+        Add(title,T("v0.7.0   /   通用版",11,"#ABC5CB"),2);
         Add(row,title);return row;
     }
     static FrameworkElement Symbol(string icon,string label,string color,double size=13){
@@ -43,7 +43,7 @@ public partial class PortBook {
         badge.MinWidth=26;tag.TextAlignment=TextAlignment.Center;
         if(count<0)badge.Visibility=Visibility.Collapsed;
         var button=Tile(Pair(item,badge),()=>Navigate(category),on?accent:navy);
-        button.Padding=Space(11,5,9,5);button.MinHeight=compactNav?32:38;
+        button.Padding=Space(11,4,9,4);button.MinHeight=compactNav?31:38;
         AutomationProperties.SetName(button,label);
         Add(nav,button,3);
     }

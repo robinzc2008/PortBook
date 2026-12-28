@@ -85,6 +85,85 @@ internal static class Tests {
         Check(!File.Exists(book.PathName),"navigation did not persist data");
         book.Items.Clear();
     }
+    static void RestorePlanTests(string folder){
+        var local=new Book(Path.Combine(folder,"merge.dat"));local.Load();
+        var server=new Entry{Id="one",Kind="服务器",Name="样例",Host="demo.example.org",Port="22",User="demo"};
+        var child=new Entry{Id="two",Kind="账号密码",Name="示例应用",NoDue=true,SourceId=server.Id,Container="app"};
+        var more=server.Copy();more.Id="three";more.Host="other.example.org";
+        var rows=new List<Entry>{server,child,more};
+        var plan=new RestorePlan(local,rows);
+        Check(plan.Pending.Count==3&&plan.Total==3&&local.Items.Count==0,"restore preview only");
+        var existing=server.Copy();existing.Name="本机别名";local.Put(existing);
+        Check(!plan.Current(local),"outdated preview rejected");
+        plan=new RestorePlan(local,rows);
+        Check(plan.Existing==1&&plan.Pending.Count==2&&plan.Blocked==0,"keep existing and add linked items");
+        existing=existing.Copy();existing.Port="2022";local.Put(existing);
+        plan=new RestorePlan(local,rows);
+        Check(plan.Blocked==2&&plan.Pending.Single().Id==more.Id,"conflicting endpoint blocks linked items");
+        bool orphan=false;
+        try{new RestorePlan(local,new List<Entry>{child});}catch(InvalidDataException){orphan=true;}
+        Check(orphan,"reject missing parent");
+        bool duplicate=false;
+        try{new RestorePlan(local,new List<Entry>{server,server.Copy()});}catch(InvalidDataException){duplicate=true;}
+        Check(duplicate,"reject duplicate record identifiers");
+        var imported=new Book(Path.Combine(folder,"destination.dat"));imported.Load();
+        imported.Items.AddRange(rows);
+        var repeat=new RestorePlan(imported,rows);
+        Check(repeat.Existing==rows.Count&&repeat.Pending.Count==0,"idempotent plan");
+    }
+    static void BackupFileTests(string folder,Book demo){
+        var target=new Book(Path.Combine(folder,"imported.dat"));target.Load();
+        var server=demo.Items.First(x=>x.Server).Copy();
+        server.Key=Guid.NewGuid().ToString("N");server.Hosts=Guid.NewGuid().ToString("N");
+        server.Fingerprint=Guid.NewGuid().ToString("N");server.Notes=Guid.NewGuid().ToString("N");
+        var api=new Entry{Id="api",Kind="API",Host="https://api.example.org",Name="测试接口",Secret=Guid.NewGuid().ToString("N"),Archived=true};
+        var rows=demo.Items.Where(e=>e.Id!=server.Id).Concat(new[]{server,api}).ToList();
+        var sample=BackupData.Capture(rows);
+        var activePair=server.Copy();
+        activePair.Name="已在本机配对";
+        var paired=new Book(Path.Combine(folder,"paired.dat"));paired.Load();paired.Put(activePair);
+        paired.ApplyRestore(new RestorePlan(paired,sample.Rows));paired.Load();
+        var kept=paired.Items.Single(x=>x.Id==server.Id);
+        Check(kept.Name==activePair.Name&&kept.Key==activePair.Key&&kept.Hosts==activePair.Hosts&&
+            paired.Items.Any(e=>e.SourceId==kept.Id),"restore after pairing keeps local SSH settings");
+        Check(sample.Rows.All(e=>e.Secret==null&&e.Key==null&&e.Hosts==null&&e.Notes==null&&e.Fingerprint==null),"portable fields excluded");
+        Check(!String.IsNullOrEmpty(api.Secret)&&server.Key!=null,"capture leaves originals untouched");
+        var phrase=Guid.NewGuid().ToString("N")+"测试";
+        var file=Path.Combine(folder,"test.pbbackup");
+        var another=Path.Combine(folder,"again.pbbackup");
+        BackupFile.Write(file,phrase,sample);BackupFile.Write(another,phrase,sample);
+        var bytes=File.ReadAllBytes(file);
+        Check(!bytes.SequenceEqual(File.ReadAllBytes(another)),"fresh salt and nonce");
+        Check(!Encoding.UTF8.GetString(bytes).Contains(server.Host),"no readable metadata");
+        var copy=BackupFile.Read(file,phrase);
+        Check(copy.Rows.Count==rows.Count&&copy.Rows.Single(e=>e.Id==api.Id).Archived,"round trip including archive");
+        Check(copy.Rows.Single(e=>e.Linked).SourceId==server.Id,"certificate relationship restored");
+        PortBook.BackupPreviewTests(demo,target,copy,Check);
+        Action<string,Action> rejects=(name,action)=>{
+            bool failed=false;try{action();}catch(Exception){failed=true;}
+            Check(failed,name);
+        };
+        rejects("weak phrase",()=>BackupFile.RequirePhrase("short"));
+        var unsafeData=BackupData.Capture(rows);
+        unsafeData.Rows[0].Key=Guid.NewGuid().ToString("N");
+        rejects("unexpected key metadata rejected",()=>unsafeData.Validate());
+        unsafeData.Rows[0].Key=null;unsafeData.Rows[0].Secret=Guid.NewGuid().ToString("N");
+        rejects("unexpected secret rejected",()=>unsafeData.Validate());
+        rejects("wrong phrase",()=>BackupFile.Read(file,Guid.NewGuid().ToString("N")));
+        rejects("no file overwrite",()=>BackupFile.Write(file,phrase,sample));
+        Check(File.ReadAllBytes(file).SequenceEqual(bytes),"existing file preserved");
+        bytes[bytes.Length-1]^=1;File.WriteAllBytes(another,bytes);
+        rejects("altered file rejected",()=>BackupFile.Read(another,phrase));
+        File.WriteAllBytes(another,bytes.Take(45).ToArray());
+        rejects("truncated file rejected",()=>BackupFile.Read(another,phrase));
+        Check(!File.Exists(target.PathName),"validation never writes book");
+        var plan=new RestorePlan(target,copy.Rows);
+        target.ApplyRestore(plan);target.Load();
+        Check(target.Items.Count==rows.Count&&target.Items.All(x=>x.Secret==null),"local restore");
+        var original=File.ReadAllBytes(target.PathName);
+        rejects("cannot reapply old plan",()=>target.ApplyRestore(plan));
+        Check(original.SequenceEqual(File.ReadAllBytes(target.PathName)),"stale plan unchanged");
+    }
     [STAThread]
     static int Main(string[] args){
         string folder=Path.Combine(Path.GetTempPath(),"PortBook-test-"+Guid.NewGuid().ToString("N"));
@@ -100,6 +179,7 @@ internal static class Tests {
             PortBook.CatalogTests(folder,Check);
             PortBook.OverviewTests(folder,Check);
             PortBook.InterfaceTests(folder,Check);
+            RestorePlanTests(folder);
             var first=new Entry{Id=Guid.NewGuid().ToString("N"),Name="开发环境",Kind="服务器",User="demo",Port="2222",Host="alpha.example.com",DockerEnabled=true,Exclude="redis",Portal="https://example.com",TailName="studio",NoDue=true};
             var other=first.Copy();other.Id=Guid.NewGuid().ToString("N");other.Host="beta.example.org";other.Name="测试环境";other.Exclude=null;
             Book.Endpoint(first);Book.ValidateSettings(first);
@@ -136,6 +216,7 @@ internal static class Tests {
             book.Put(cert);book.ShowCertificates(true);book.Load();
             Check(book.Items.Single(x=>x.Linked).SourceId==first.Id&&book.CertificatesEnabled,"certificate data source");
             Preview(book,Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"servers.png"));
+            BackupFileTests(folder,book);
             return 0;
         }catch(Exception ex){File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"test-error.log"),ex.ToString());return 1;}
         finally{
@@ -147,6 +228,26 @@ internal static class Tests {
 }
 
 public partial class PortBook {
+    internal static void BackupPreviewTests(Book data,Book target,BackupData sample,Action<bool,string> check){
+        var app=new PortBook(data);
+        var dialog=new Window();
+        var panel=new BackupPanel(app,dialog,false);
+        var root=panel.Root;
+        root.SetValue(System.Windows.Documents.TextElement.FontFamilyProperty,app.FontFamily);
+        var frame=new Border{Child=root,Background=Paint(pale)};
+        Action<string> render=name=>Tests.Render(frame,Path.Combine(AppDomain.CurrentDomain.BaseDirectory,name+".png"),615,680);
+        render("backup");
+        var fields=Tests.Find<PasswordBox>(root).ToList();
+        check(fields.Count==2,"backup passphrase confirmation");
+        fields[0].Password=Guid.NewGuid().ToString("N");
+        Tests.Find<Button>(root).Single(x=>Equals(x.Content,"验证与恢复")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        check(fields[0].SecurePassword.Length==0&&Tests.Find<PasswordBox>(root).Count()==1,"clear fields on tab switch");
+        render("backup-open");
+        panel.Preview(sample,new RestorePlan(target,sample.Rows));
+        check(Tests.Find<TextBlock>(root).Any(x=>x.Text.Contains("台服务器需在本机配置 SSH")),"show missing SSH setup");
+        render("backup-review");
+        check(Tests.Find<TextBlock>(root).Any(x=>x.Text.Contains("尚未更改")),"preview is read only");
+    }
     internal static void InterfaceTests(string folder,Action<bool,string> check){
         var data=new Book(Path.Combine(folder,"interface.dat"));data.Load();
         var first=new Entry{Kind="服务器",Id="first",Name="开发环境",User="demo",Host="alpha.example.com",Port="22",Provider="示例云",Price="120 元",Cycle="年付",Due="2030-06-30",Role="应用服务"};

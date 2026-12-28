@@ -15,6 +15,7 @@ public partial class PortBook {
     static FrameworkElement OverviewIcon(string name,string color,double size){
         string shape;
         switch(name){
+            case "backup":shape="M3,3 H16 L21,8 V21 H3 Z M7,3 V9 H15 V3 M7,21 V14 H17 V21";break;
             case "layers":shape="M2,7 L12,2 L22,7 L12,12 Z M2,12 L12,17 L22,12 M2,17 L12,22 L22,17";break;
             case "shield":shape="M12,2 L21,5 V11 Q21,18 12,22 Q3,18 3,11 V5 Z M8,12 L11,15 L16,9";break;
             case "code":shape="M7,6 L2,12 L7,18 M17,6 L22,12 L17,18 M14,3 L10,21";break;
@@ -281,5 +282,9 @@ public partial class PortBook {
         Add(connect,B("为这台电脑申请 SSH 访问",()=>PairDevices(),"#DDF4EB",green),16);
         Add(connect,B("已收到授权文件，直接导入",()=>PairDevices(null,true)),8);
         Add(view,TwoColumns(Box(create,"White",21),Box(connect,"White",21)),14);
+        var restore=new StackPanel();
+        Add(restore,T("已有 PortBook 备份？",16,ink,true));
+        Add(restore,T("用备份口令预览记录，核对后再恢复。SSH 登录需要单独配置。",13,muted),5);
+        Add(view,Box(Pair(restore,B("从备份恢复",()=>OpenBackup(true),green,"White"))),14);
     }
 }

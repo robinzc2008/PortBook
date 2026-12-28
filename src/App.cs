@@ -58,7 +58,7 @@ public partial class PortBook : Window {
     public PortBook(Book data){
         book=data;
 
-        this.Title="PortBook v0.6.1    /    通用版";
+        this.Title="PortBook v0.7.0    /    通用版";
         revealTimer.Tick+=(s,a)=>HidePassword();
         PreviewKeyDown+=(s,a)=>{
             if(a.Key==Key.Escape){
@@ -97,6 +97,7 @@ public partial class PortBook : Window {
         Add(foot,new Border{Height=1,Background=Paint("#30455B")},9);
         Add(foot,showCerts,14);
         Add(foot,access,14);
+        Add(foot,FootAction("backup","备份与恢复",BackupDialog),6);
         Add(foot,FootAction("calendar","导出到期日历",Export),6);
         Add(foot,FootAction("lock","锁定并退出",Close),6);
         DockPanel.SetDock(foot,Dock.Bottom);side.Children.Add(foot);
@@ -104,7 +105,7 @@ public partial class PortBook : Window {
         Add(head,Brand(),6);
         Add(head,nav,16);
         side.SizeChanged+=(s,a)=>{
-            compactNav=side.ActualHeight<620;
+            compactNav=side.ActualHeight<666;
             nav.Margin=Space(0,compactNav?8:16);
             foreach(var b in nav.Children.OfType<Button>())b.MinHeight=compactNav?32:38;
         };
@@ -366,7 +367,7 @@ public partial class PortBook : Window {
         status.Text="正在读取 "+e.Host+" 的 HTTPS 证书…";
         try{
             string due=await Task.Run(()=>Book.CheckCertificate(e.Host));
-            if(!book.VisibleItems.Contains(e))return;
+            if(!book.VisibleItems.Contains(e)||OwnedWindows.Count>0){status.Text="记录正在编辑或已变更，请稍后再检查证书。";return;}
             status.Text=e.Host+" 证书到期日 "+due;
             if(e.Linked&&e.Certd!=null){
                 var verified=e.Copy();
