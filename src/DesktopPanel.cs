@@ -30,7 +30,7 @@ public partial class PortBook {
             if(owner.IsVisible)Dialog.Owner=owner;
             Root=new DockPanel{Margin=Space(21,17,21,16)};
             Dialog.Content=Root;
-            var head=Pair(T("设置中心",23,ink,true),T("PortBook   /   v0.9.0",12,muted));
+            var head=Pair(T("设置中心",23,ink,true),T("PortBook   /   "+Edition,12,muted));
             head.Margin=Space(2,0,2,14);DockPanel.SetDock(head,Dock.Top);Add(Root,head);
             var bottom=Row();bottom.Margin=Space(0,13);DockPanel.SetDock(bottom,Dock.Bottom);Add(Root,bottom);
             var form=new StackPanel();

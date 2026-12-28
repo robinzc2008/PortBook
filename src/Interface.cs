@@ -9,6 +9,7 @@ using System.Windows.Input;
 using System.Windows.Automation;
 
 public partial class PortBook {
+    static readonly string Edition="v"+typeof(PortBook).Assembly.GetName().Version.ToString(3);
     static FrameworkElement Brand(bool light=false){
         var logo=new Grid{Width=33,Height=33};
         var marks=new[]{
@@ -20,7 +21,7 @@ public partial class PortBook {
         var row=Row();Add(row,logo);
         var title=new StackPanel{Margin=Space(9)};
         Add(title,T("PortBook",19,light?ink:"White",true));
-        Add(title,T("v0.9.0   /   通用版",11,light?muted:"#BCD1EB"),2);
+        Add(title,T(Edition+"   /   通用版",11,light?muted:"#BCD1EB"),2);
         Add(row,title);return row;
     }
     static FrameworkElement Symbol(string icon,string label,string color,double size=13){
@@ -94,7 +95,10 @@ public partial class PortBook {
     }
     static void EditorFooter(StackPanel bottom,Button save,Window dialog){
         bottom.HorizontalAlignment=HorizontalAlignment.Right;
-        var cancel=B("取消",dialog.Close);cancel.IsCancel=true;
+        var cancel=B("取消",dialog.Close);
+        dialog.KeyDown+=(s,a)=>{
+            if(a.Key==Key.Escape&&!a.IsRepeat){a.Handled=true;dialog.Close();}
+        };
         var shortcut=T("Ctrl + S 保存",12,muted);
         shortcut.Margin=Space(0,0,14);Add(bottom,shortcut);
         Add(bottom,cancel);save.Margin=new Thickness(0);save.MinWidth=110;Add(bottom,save);
@@ -103,10 +107,6 @@ public partial class PortBook {
             if(a.Key!=Key.S||Keyboard.Modifiers!=ModifierKeys.Control||!save.IsEnabled||a.IsRepeat)return;
             a.Handled=true;save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         };
-    }
-    void NewRecord(){
-        if(filter==Accounts)EditAccount(null);
-        else Edit(null);
     }
     void SelectResult(int delta){
         if(filter==Home||list.Children.Count==0)return;

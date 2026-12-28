@@ -183,16 +183,21 @@ public partial class PortBook : Window {
         scroll=Scroll(view);detail.Children.Add(scroll);
         view.Margin=Space(0,0,8,0);Grid.SetColumn(detail,2);Grid.SetRow(detail,1);layout.Children.Add(detail);
         var dateTimer=new DispatcherTimer{Interval=TimeSpan.FromMinutes(1)};
-        Action checkDate=()=>{if(filter==Home&&overviewDay!=DateTime.Today)Refresh();};
-        dateTimer.Tick+=(s,a)=>checkDate();
+        dateTimer.Tick+=(s,a)=>RefreshDate();
         Loaded+=(s,a)=>dateTimer.Start();
         Closed+=(s,a)=>dateTimer.Stop();
-        Activated+=(s,a)=>{Appearance.FollowSystem();checkDate();};
+        Activated+=(s,a)=>{Appearance.FollowSystem();RefreshDate();};
         Refresh();
         if(shortcuts.Unavailable)status.Text=ShortcutError;
         if(organization.Unavailable)status.Text="无法读取本机分组设置，原文件已保留，资产仍可使用。";
     }
+    DateTime renderedDay;
+    void RefreshDate(){
+        if(renderedDay==DateTime.Today)return;
+        Refresh();RevealSelection();
+    }
     void Refresh(){
+        renderedDay=DateTime.Today;
         HidePassword();
         nav.Children.Clear();list.Children.Clear();view.Children.Clear();scroll.ScrollToTop();
         bool home=filter==Home;
@@ -250,8 +255,7 @@ public partial class PortBook : Window {
             if(current==null)Add(view,T(search.Text.Length>0?"没有匹配的账号":"先选择应用，再填写账号",18,ink,true),24);
             if(current==null){AccountTemplates();return;}
         }else if(current==null){
-            Add(view,T("这里还没有匹配的记录",18,ink,true),36);
-            Add(view,T("切换目录、调整搜索词或新增一条记录。",13,muted),8);
+            EmptyDirectory();
             return;
         }
         Render(current);
@@ -455,12 +459,12 @@ public partial class PortBook : Window {
         if(dialog.ShowDialog(this)==true){File.WriteAllText(dialog.FileName,book.Calendar(),new System.Text.UTF8Encoding(false));status.Text="已导出名称与日期。请导入日历，并核对 30、7、1 天提醒。";}
     }
 
-    void Edit(Entry original,bool renewal=false){
-        var dialog=AssetEditor(original,renewal);
+    void Edit(Entry original,bool renewal=false,string kind=null){
+        var dialog=AssetEditor(original,renewal,kind);
         if(dialog.ShowDialog()==true)EditAccount(null);
     }
-    Window AssetEditor(Entry original,bool renewal){
-        var e=original==null?new Entry{Id=Guid.NewGuid().ToString("N"),Kind=filter==3?"API":filter==2?"证书":"服务器",Port="22",Hosts=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),".ssh","known_hosts")}:original.Copy();
+    Window AssetEditor(Entry original,bool renewal,string initialKind=null){
+        var e=original==null?new Entry{Id=Guid.NewGuid().ToString("N"),Kind=initialKind??(filter==3?"API":filter==2?"证书":"服务器"),Port="22",Hosts=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),".ssh","known_hosts")}:original.Copy();
         var dialog=new Window{Title=renewal?"更新续费信息":original==null?"新增资产":"编辑记录",Width=Math.Min(608,Width),Height=Math.Min(736,SystemParameters.WorkArea.Height),WindowStartupLocation=WindowStartupLocation.CenterOwner,Background=Paint(pale),FontFamily=FontFamily,ShowInTaskbar=false};
         if(IsVisible)dialog.Owner=this;
         if(renewal)dialog.Height=Math.Min(586,SystemParameters.WorkArea.Height);
@@ -482,6 +486,7 @@ public partial class PortBook : Window {
         var type=new ComboBox{ItemsSource=book.CertificatesEnabled?new[]{"服务器","API","证书","账号密码"}:new[]{"服务器","API","账号密码"},SelectedValue=e.Kind,IsEnabled=original==null,Padding=new Thickness(8)};
         var server=new StackPanel();var password=new PasswordBox{Padding=new Thickness(9),MaxLength=8192};
         var api=new StackPanel();var unlock=new CheckBox{Content="已在服务商控制台核验身份，并更新了可信主机记录",Margin=Space(0,12)};
+        var edits=new PendingEdits(dialog,password,unlock);
         if(!renewal){
             Add(form,FormSection("基本资料","layers"));
             Add(form,T("资产类型",13,muted),11);Add(form,type,5);
@@ -494,7 +499,7 @@ public partial class PortBook : Window {
             field(server,"hosts","主机信任文件（已核验的 ED25519 记录）",e.Hosts);
             if(e.Hold)server.Children.Add(unlock);
             Add(form,server);
-            Add(api,T("API Key · 留空保留原值",13,muted),12);Add(api,password,5);
+            Add(api,T(original==null?"API Key · 可稍后补充":"API Key · 留空保留原值",13,muted),12);Add(api,password,5);
             Add(api,T("密钥仅填在此处。接口网址不要附带查询参数或密钥。",12,muted),6);
             Add(form,api);
             Action vis=()=>{
@@ -505,11 +510,11 @@ public partial class PortBook : Window {
             };
             type.SelectionChanged+=(s,a)=>{
                 if((string)type.SelectedItem=="账号密码"){
-                    if((fields.Values.Any(f=>f.CanUndo)||password.SecurePassword.Length>0)&&
+                    if(edits.Changed&&
                         !Confirm("切换到账号表单会放弃本次未保存的输入。继续吗？")){
                         type.SelectedItem=a.RemovedItems.Count>0?a.RemovedItems[0]:e.Kind;return;
                     }
-                    dialog.DialogResult=true;return;
+                    edits.Finish(true);return;
                 }
                 vis();
             };vis();
@@ -537,6 +542,8 @@ public partial class PortBook : Window {
         var auto=new ComboBox{ItemsSource=new[]{"待确认","自动","手动","不续费"},SelectedValue=e.Auto,Padding=new Thickness(8)};
         Add(form,T("续费方式（仅记录）",13,muted),12);Add(form,auto,5);
         if(!renewal)field(form,"notes","备注 · 请勿填写密码或密钥",e.Notes);
+        foreach(var input in fields.Values)edits.Watch(input);
+        edits.Watch(never);edits.Watch(auto);
         Func<string,string> get=id=>fields[id].Text.Trim();
         var save=B("保存记录",()=>{
             var n=e.Copy();
@@ -572,7 +579,7 @@ public partial class PortBook : Window {
                     }
                 }
             }
-            Save(n);dialog.Close();
+            Save(n);edits.Finish();
         },green,"White");
         EditorFooter(bottom,save,dialog);
         dialog.Loaded+=(s,a)=>fields[renewal?"due":"name"].Focus();

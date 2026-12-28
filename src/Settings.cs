@@ -7,8 +7,8 @@ using System.Reflection;
 
 [assembly:AssemblyTitle("PortBook")]
 [assembly:AssemblyProduct("PortBook Community")]
-[assembly:AssemblyVersion("0.9.0.0")]
-[assembly:AssemblyFileVersion("0.9.0.0")]
+[assembly:AssemblyVersion("1.0.0.0")]
+[assembly:AssemblyFileVersion("1.0.0.0")]
 
 public partial class Book {
     public static bool CertName(string name){
@@ -62,6 +62,7 @@ public partial class PortBook {
         Action update=()=>details.Visibility=docker.IsChecked==true?Visibility.Visible:Visibility.Collapsed;
         docker.Click+=(s,a)=>update();update();
         var db=Option(form,"CertD SQLite 文件绝对路径 · 留空关闭同步",server.CertDb);
+        var edits=new PendingEdits(dialog,portal,address,device,docker,root,exclude,db);
         var buttons=Row();Add(form,buttons,18);
         var save=B("保存设置",()=>{
             var n=server.Copy();
@@ -69,7 +70,7 @@ public partial class PortBook {
             n.DockerEnabled=docker.IsChecked==true;n.WebRoot=root.Text.Trim();
             n.Exclude=exclude.Text.Trim();n.CertDb=db.Text.Trim();
             Book.ValidateSettings(n);
-            Save(n);dialog.Close();
+            Save(n);edits.Finish();
         },green,"White");
         EditorFooter(buttons,save,dialog);dialog.ShowDialog();
     }
@@ -80,6 +81,7 @@ public partial class PortBook {
         Add(form,T("每条记录关联本机 CertD 仓库中的一个域名。可重复添加不同证书。",13,muted),15);
         var domain=Option(form,"仓库域名，例如 *.example.com",null);
         var site=Option(form,"实际 HTTPS 检查域名，例如 www.example.com",null);
+        var edits=new PendingEdits(dialog,domain,site);
         var row=Row();Add(form,row,18);
         var save=B("关联证书",()=>{
             string d=domain.Text.Trim().ToLowerInvariant(),h=site.Text.Trim().ToLowerInvariant();
@@ -90,7 +92,7 @@ public partial class PortBook {
                 Name=d,Host=h,CertDomain=d,Provider="CertD",Role=server.Name};
             else if(entry.Host!=h)throw new Exception("该证书已关联。请在证书详情编辑检查域名。");
             book.ShowCertificates(true);certSwitch.IsChecked=true;book.Put(entry);
-            Navigate(2,entry.Id);dialog.Close();
+            Navigate(2,entry.Id);edits.Finish();
             status.Text="已关联。点击「同步状态」读取证书。";
         },green,"White");
         EditorFooter(row,save,dialog);dialog.ShowDialog();

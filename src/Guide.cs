@@ -103,7 +103,7 @@ public partial class PortBook {
                     Add(body,GuideChoice("key","找回登录资料","在账号列表查看哪些密码已录入。点击记录查看登录地址和账号详情。","看账号",
                         ()=>exit(()=>Navigate(Accounts))),10);
                 }
-                tip="离开电脑前，点击「锁定到托盘」或「退出」。在设置中心可开启到期提醒。";
+                tip="离开前请锁定到托盘或退出。设置中心可开启到期提醒、查看使用帮助。";
             }else if(page==1){
                 title.Text="搜索、收藏和快捷操作";
                 subtitle.Text="在首页按 Ctrl + F 搜索全部可见资产。在分类里搜索时，只查当前目录。";

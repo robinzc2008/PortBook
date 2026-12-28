@@ -147,12 +147,13 @@ public partial class PortBook {
         Add(tip,T("例如，分组填「个人项目」，标签填「博客，生产环境」。",13,muted));
         Add(tip,T("清空相应输入框即可移除。分组和标签仅保存在本机，不随备份导出。",12,muted),5);
         Add(form,Box(tip,"#F2F6FC",13,10),12);
+        var edits=new PendingEdits(dialog,group,tags);
         var save=B("保存设置",()=>{
             if(!Available(e))throw new InvalidOperationException("记录已变更，请重新打开。");
             organization.Assign(e,group.Text,tags.Text);
             Refresh();RevealSelection();
             status.Text=chosen==e.Id?"已保存分组与标签。":"已保存，记录不再符合当前筛选。";
-            dialog.Close();
+            edits.Finish();
         },green,"White");
         EditorFooter(footer,save,dialog);dialog.Loaded+=(s,a)=>group.Focus();
         return dialog;

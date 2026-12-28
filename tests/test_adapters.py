@@ -7,6 +7,24 @@ from tempfile import TemporaryDirectory
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from docker_sites import match, routes
 from certd_status import report
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from check_release import issues, without_version
+
+
+class ReleaseChecks(unittest.TestCase):
+    def test_version_only_in_metadata(self):
+        version = ".".join(["1", "0", "0", "0"])
+        metadata = f'[assembly:AssemblyVersion("{version}")]'
+        cleaned = without_version(metadata, "src/Settings.cs", version)
+        self.assertFalse(list(issues(cleaned)))
+        for source in ("src/Settings.cs", "executable", "README.md"):
+            data = without_version(metadata + " host=" + version, source, version)
+            self.assertIn("unexpected IPv4", issues(data))
+
+    def test_wrong_version_blocked(self):
+        version = ".".join(["1", "0", "0", "0"])
+        metadata = f'<assemblyIdentity name="PortBook.Community" version="{version}"/>'
+        self.assertIn("unexpected IPv4", issues(without_version(metadata, "src/app.manifest", "other")))
 
 
 class Adapters(unittest.TestCase):

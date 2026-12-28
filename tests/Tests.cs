@@ -257,6 +257,7 @@ internal static class Tests {
             PortBook.AppearanceTests(folder,Check);
             PortBook.LiveThemeTests(folder,Check);
             PortBook.InterfaceTests(folder,Check);
+            PortBook.ReleaseTests(folder,Check);
             RestorePlanTests(folder);
             var first=new Entry{Id=Guid.NewGuid().ToString("N"),Name="开发环境",Kind="服务器",User="demo",Port="2222",Host="alpha.example.com",DockerEnabled=true,Exclude="redis",Portal="https://example.com",TailName="studio",NoDue=true};
             var other=first.Copy();other.Id=Guid.NewGuid().ToString("N");other.Host="beta.example.org";other.Name="测试环境";other.Exclude=null;
@@ -376,6 +377,89 @@ public partial class PortBook {
         PopupTests(data,check);
         check(!File.Exists(data.PathName),"previews do not write records");
     }
+    internal static void ReleaseTests(string folder,Action<bool,string> check){
+        var book=new Book(Path.Combine(folder,"launch.dat"));book.Load();
+        var app=new PortBook(book);
+        check(Edition=="v"+Assembly.GetExecutingAssembly().GetName().Version.ToString(3),"version follows assembly");
+        int clicked=-1;
+        var options=app.CreationChoices(n=>clicked=n);
+        var links=Tests.Find<Button>(options).ToList();
+        check(links.Select(b=>(int)b.Tag).SequenceEqual(new[]{1,Accounts,3}),"hidden certificates cannot be created by accident");
+        foreach(var button in links){
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            check(clicked==(int)button.Tag&&!String.IsNullOrEmpty(System.Windows.Automation.AutomationProperties.GetName(button)),"choice dispatch and accessible name");
+        }
+        book.ShowCertificates(true);
+        check(Tests.Find<Button>(app.CreationChoices(n=>clicked=n)).Count()==4,"four visible asset choices");
+        foreach(int category in new[]{1,3,2}){
+            var editor=app.AssetEditor(null,false,app.filters[category]);
+            check(Equals(Tests.Find<ComboBox>(editor).First().SelectedItem,app.filters[category]),"explicit asset type");
+        }
+        check(!app.TypedDirectory&&!File.Exists(book.PathName),"chooser does not save or navigate");
+        var panel=new DesktopPanel(app,new DesktopOptions(),true,false,true,false,()=>{},(o,b)=>{});
+        panel.ShowHelp();
+        var help=Tests.Find<TextBlock>(panel.Root).Select(t=>t.Text).ToList();
+        check(help.Contains("Ctrl + K")&&help.Any(t=>t.Contains("资产备份不含密码"))&&help.Any(t=>t.Contains(Edition)),"offline help and version");
+        panel.Tab(false);panel.keep.IsChecked=true;panel.ShowHelp();panel.Tab(false);
+        check(panel.keep.IsChecked==true,"help does not clear other settings");
+        panel.ShowHelp();
+        panel.Dialog.Content=null;
+        var surface=new Border{Child=panel.Root,Background=Paint(pale)};
+        surface.SetValue(System.Windows.Documents.TextElement.FontFamilyProperty,app.FontFamily);
+        Tests.Render(surface,Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"help.png"),580,640);
+        foreach(int category in new[]{1,Accounts,2,3,0,4,5,Favorites,Recent}){
+            app.Navigate(category);
+            check(app.TypedDirectory==(category==1||category==Accounts||category==2||category==3),"new record routing "+category);
+        }
+        app.Navigate(4);
+        check(Tests.Find<TextBlock>(app.view).Any(t=>t.Text=="目前没有待处理事项"),"empty tasks describe success");
+        app.Navigate(5);
+        check(Tests.Find<TextBlock>(app.view).Any(t=>t.Text=="还没有归档记录"),"empty archive explains restore");
+        app.Navigate(3,null,null,Slice.Soon);app.search.Text="Demo";
+        var due=new Entry{Kind="API",Name="Demo",Id="demo",Due=DesktopOptions.Day(DateTime.Today)};
+        book.Items.Add(due);app.renderedDay=DateTime.Today.AddDays(-1);app.RefreshDate();
+        check(app.chosen==due.Id&&app.slice==Slice.Soon&&app.search.Text=="Demo","midnight updates filtered directory and retains criteria");
+        book.Items.Clear();
+        Appearance.Apply(1,2,true);
+        var dark=new PortBook(book);var view=(Grid)dark.Content;dark.Content=null;
+        view.Background=dark.Background;
+        view.SetValue(System.Windows.Documents.TextElement.FontFamilyProperty,dark.FontFamily);
+        Tests.Render(view,Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"welcome-dark.png"),1080,740);
+        Tests.Render(view,Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"welcome-small.png"),940,570);
+        Appearance.Apply(0,0,false);
+        var old=Application.Current.ShutdownMode;
+        Application.Current.ShutdownMode=ShutdownMode.OnExplicitShutdown;
+        var dialog=new Window{Left=-30000,Top=-30000,ShowInTaskbar=false,ShowActivated=false,Opacity=0};
+        int prompts=0;
+        var text=new TextBox{Text="initial"};var toggle=new CheckBox{IsChecked=true};
+        var choice=new ComboBox{ItemsSource=new[]{"A","B"},SelectedIndex=1};
+        var secret=new PasswordBox();
+        var guard=new PendingEdits(dialog,text,toggle,choice,secret);
+        guard.ConfirmDiscard=()=>{prompts++;return false;};
+        try{
+            dialog.Show();dialog.UpdateLayout();
+            check(!guard.Changed,"initial fields clean");
+            text.Text="changed";dialog.Close();
+            check(prompts==1&&dialog.IsVisible&&text.Text=="changed","decline discard retains editor and values");
+            text.Text="initial";check(!guard.Changed,"restoring text removes warning");
+            choice.SelectedIndex=0;check(guard.Changed,"combo-only change");
+            choice.SelectedIndex=1;toggle.IsChecked=false;check(guard.Changed,"checkbox-only change");
+            toggle.IsChecked=true;secret.Password=Guid.NewGuid().ToString("N");check(guard.Changed,"password-only change");
+            secret.Clear();check(!guard.Changed,"clearing blank password resets warning");
+            toggle.IsChecked=false;guard.Finish();
+            check(!dialog.IsVisible&&prompts==1,"save closes once without discard");
+            var account=app.AccountEditor(null,null);
+            account.WindowStartupLocation=WindowStartupLocation.Manual;account.Left=-30000;account.Top=-30000;
+            account.ShowActivated=false;account.Opacity=0;account.Show();
+            Tests.Find<TextBox>(account).First().Text="示例应用";
+            Tests.Find<Button>(account).Single(b=>Equals(b.Content,"保存账号")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            book.Load();
+            check(!account.IsVisible&&book.Items.Single().Name=="示例应用","save through account form without discard");
+        }finally{
+            if(dialog.IsVisible)guard.Finish();
+            Application.Current.ShutdownMode=old;
+        }
+    }
     static void PopupTests(Book data,Action<bool,string> check){
         var old=Application.Current.ShutdownMode;
         Application.Current.ShutdownMode=ShutdownMode.OnExplicitShutdown;
@@ -403,6 +487,7 @@ public partial class PortBook {
             calendar.SelectedDate=new DateTime(2032,2,29);
             Tests.Find<Button>((StackPanel)calendar.Parent).Single(x=>Equals(x.Content,"使用所选日期")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             check(input.Text=="2032-02-29","picker confirms leap date");
+            input.Clear();combo.SelectedIndex=0;
             var submit=Tests.Find<Button>(dialog).Single(x=>Equals(x.Content,"保存记录"));
             check(submit.ToolTip!=null&&submit.IsEnabled,"editor save command available");
         }finally{

@@ -266,36 +266,28 @@ public partial class PortBook {
     }
     void Welcome(){
         var header=new StackPanel();
-        Add(header,T("在这台电脑上开始",23,ink,true));
-        Add(header,T("添加资产后，在这里查看到期时间、待处理事项和服务器费用。",14,muted),8);
-        var picture=new Grid{Width=162,Height=92,Margin=Space(16,0,4,0)};
-        var paths=new[]{
-            new[]{"M1,47 L79,11 L159,47 L80,88 Z","#B1E5D7"},
-            new[]{"M1,36 L79,0 L159,36 L80,77 Z","#F8FFFD"},
-            new[]{"M1,36 L80,77 L80,86 L1,45 Z","#39AC95"},
-            new[]{"M80,77 L159,36 L159,45 L80,86 Z","#167666"},
-            new[]{"M30,36 L77,14 L126,36 L78,59 Z","#BFEFE0"},
-            new[]{"M46,31 L79,16 L111,31 L78,47 Z","#174460"},
-            new[]{"M46,31 L78,47 L78,57 L46,41 Z","#098474"},
-            new[]{"M78,47 L111,31 L111,41 L78,57 Z","#19B594"}
-        };
-        foreach(var p in paths)picture.Children.Add(new System.Windows.Shapes.Path{Data=Geometry.Parse(p[0]),Fill=Paint(p[1])});
+        Add(header,Symbol("lock","本机账簿","White",13));
+        Add(header,T("欢迎使用 PortBook",26,"White",true),12);
+        Add(header,T("从一条记录开始。添加后，这里会显示收藏、到期时间和费用。",14,"White"),6);
         header.VerticalAlignment=VerticalAlignment.Center;
-        Add(view,Box(Pair(header,picture),"#E0F4EF",23),20);
-        var create=new StackPanel();
-        Add(create,T("第一次使用 PortBook",17,ink,true));
-        Add(create,T("先登记服务器，也可以单独保存应用账号。SSH 密钥可稍后设置。",13,muted),9);
-        Add(create,B("手动添加服务器",()=>Edit(null),green,"White"),16);
-        Add(create,B("添加网站或应用账号",()=>EditAccount(null)),8);
+        var banner=Box(Pair(header,WelcomeArt()),"Fill",24,18);banner.Background=Appearance.Gradient();
+        Add(view,banner);
+        Add(view,T("添加第一条资产",17,ink,true),22);
+        Add(view,CreationChoices(CreateKind),12);
         var connect=new StackPanel();
-        Add(connect,T("另一台电脑已能连接服务器",17,ink,true));
-        Add(connect,T("让本机终端和 AI 助手也能用 SSH 登录同一台服务器。",13,muted),9);
-        Add(connect,B("为这台电脑申请 SSH 访问",()=>PairDevices(),"#DDF4EB",green),16);
-        Add(connect,B("已收到授权文件，直接导入",()=>PairDevices(null,true)),8);
-        Add(view,TwoColumns(Box(create,"White",21),Box(connect,"White",21)),14);
+        Add(connect,Symbol("laptop","在新电脑上使用 SSH",ink,16));
+        Add(connect,T("需要原电脑批准。访问授权不会同步密码。",13,muted),9);
+        var actions=new WrapPanel();
+        Add(actions,B("申请访问",()=>PairDevices(),"Selected",green));
+        Add(actions,B("导入授权文件",()=>PairDevices(null,true)));
+        Add(connect,actions,16);
         var restore=new StackPanel();
-        Add(restore,T("已有 PortBook 备份？",16,ink,true));
-        Add(restore,T("用备份口令预览记录，核对后再恢复。SSH 登录需要单独配置。",13,muted),5);
-        Add(view,Box(Pair(restore,B("从备份恢复",()=>OpenBackup(true),green,"White"))),14);
+        Add(restore,Symbol("backup","从备份恢复资料",ink,16));
+        Add(restore,T("先预览再恢复。备份不含密码、密钥或备注。",13,muted),9);
+        var choose=B("验证与恢复",()=>OpenBackup(true),"Selected",green);
+        choose.HorizontalAlignment=HorizontalAlignment.Left;Add(restore,choose,16);
+        Add(view,T("从另一台电脑迁移",17,ink,true),21);
+        Add(view,TwoColumns(Box(connect),Box(restore)),12);
+        Add(view,T("需要 SSH 时请先完成授权，再恢复资产资料。仅使用本机账簿可跳过这一步。",12,muted),12);
     }
 }

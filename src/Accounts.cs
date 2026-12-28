@@ -145,7 +145,7 @@ public partial class PortBook {
             var input=new TextBox{Text=value??""};Add(form,input,4);return input;
         };
         var name=field("应用或网站名称",e.Name);
-        var role=field("分组或用途",e.Role);
+        var role=field("用途或项目",e.Role);
         Add(form,T("登录需求 · 手动选择后，同步时保留",13,muted),12);
         var need=new ComboBox{ItemsSource=new[]{"默认 · "+(e.Detected=="无需密码"?"无需密码":"需密码"),"需密码","无需密码","待确认"},Padding=new Thickness(7)};
         need.SelectedIndex=0;if(e.OverrideNeed!=null)need.SelectedItem=e.OverrideNeed;Add(form,need,4);
@@ -164,6 +164,7 @@ public partial class PortBook {
         }
         var notes=field("备注 · 请勿填写密码、密钥或恢复码",e.Notes);
         notes.AcceptsReturn=true;notes.TextWrapping=TextWrapping.Wrap;notes.MinHeight=54;
+        var edits=new PendingEdits(dialog,name,role,need,user,pass,host,follow,notes);
         var save=B("保存账号",()=>{
             var n=e.Copy();n.Name=name.Text.Trim();n.User=user.Text.Trim();n.Role=role.Text.Trim();
             n.Host=host.Text.Trim();n.Notes=notes.Text.Trim();
@@ -173,7 +174,7 @@ public partial class PortBook {
             n.OverrideNeed=need.SelectedIndex==0?null:(string)need.SelectedItem;
             if(n.User!=(e.User??"")||n.Host!=(e.Host??"")||n.Name!=e.Name||n.Requirement()!=e.Requirement())n.ResetResult();
             n.SetPassword(pass.Password);
-            Save(n);dialog.Close();
+            Save(n);edits.Finish();
         },green,"White");
         EditorFooter(bottom,save,dialog);
         dialog.Loaded+=(s,a)=>{if(template==null)name.Focus();else user.Focus();};

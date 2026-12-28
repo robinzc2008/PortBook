@@ -12,15 +12,17 @@ public partial class PortBook {
         readonly StackPanel appearance=new StackPanel();
         readonly UniformGrid modes=new UniformGrid{Columns=3},colors=new UniformGrid{Columns=5};
         readonly ScrollViewer page=Scroll(null);
-        Button appearanceTab,desktopTab;
-        StackPanel desktopPage;
+        Button appearanceTab,desktopTab,helpTab;
+        StackPanel desktopPage,helpPage;
         readonly TextBlock description=T("",12,muted);
-        internal void Tab(bool visual){
+        internal void Tab(bool visual){ShowPage(visual?appearanceTab:desktopTab);}
+        internal void ShowHelp(){ShowPage(helpTab);}
+        void ShowPage(Button active){
             if(appearanceTab==null)return;
-            page.Content=visual?appearance:desktopPage;
+            page.Content=active==appearanceTab?appearance:active==desktopTab?desktopPage:helpPage;
             page.ScrollToTop();
-            foreach(var item in new[]{appearanceTab,desktopTab}){
-                bool selected=(item==appearanceTab)==visual;
+            foreach(var item in new[]{appearanceTab,desktopTab,helpTab}){
+                bool selected=item==active;
                 item.Background=Paint(selected?"Surface":"Transparent");
                 item.Foreground=Paint(selected?green:muted);
                 item.FontWeight=selected?FontWeights.SemiBold:FontWeights.Normal;
@@ -30,10 +32,12 @@ public partial class PortBook {
         }
         void BuildTabs(StackPanel form,DesktopOptions value){
             desktopPage=form;
-            var tabs=new UniformGrid{Columns=2};
+            var tabs=new UniformGrid{Columns=3};
             appearanceTab=B("外观",()=>Tab(true));
             desktopTab=B("启动与提醒",()=>Tab(false));
-            foreach(var item in new[]{appearanceTab,desktopTab}){
+            helpPage=HelpContent();
+            helpTab=B("使用帮助",ShowHelp);
+            foreach(var item in new[]{appearanceTab,desktopTab,helpTab}){
                 item.Margin=Space();item.Padding=Space(9,7,9,7);Add(tabs,item);
             }
             var bar=Box(tabs,"#EBEEF4",3,11);bar.Margin=Space(0,0,0,13);
@@ -61,6 +65,36 @@ public partial class PortBook {
             Add(appearance,Pair(Note("即时预览 · 取消或关闭可恢复原设置"),reset),9);
             DrawStyle();
             Tab(true);
+        }
+        static StackPanel HelpContent(){
+            var help=new StackPanel();
+            var keys=new StackPanel();
+            Add(keys,Symbol("bolt","常用快捷键",ink,15));
+            string[][] commands={
+                new[]{"新手指引","F1"},new[]{"搜索当前目录，首页搜索全部资产","Ctrl + F"},
+                new[]{"快捷操作","Ctrl + K"},new[]{"新增资产","Ctrl + N"},
+                new[]{"收藏或取消收藏","Ctrl + D"},new[]{"分组与标签","Ctrl + G"},
+                new[]{"保存编辑","Ctrl + S"},new[]{"设置中心","Ctrl + ,"}
+            };
+            foreach(var command in commands){
+                var cap=Box(T(command[1],12,green,true),"Selected",4,6);
+                cap.MinWidth=68;((TextBlock)cap.Child).TextAlignment=TextAlignment.Center;
+                Add(keys,Pair(T(command[0],13,ink),cap),6);
+            }
+            Add(help,Box(keys,"White",17,14));
+            var backup=new StackPanel();
+            Add(backup,Symbol("backup","换电脑前",ink,15));
+            Add(backup,T("资产备份不含密码、API 密钥、SSH 私钥或备注。",13,amber,true),10);
+            Add(backup,Note("请单独保管这些内容。需要 SSH 时，在新电脑申请访问，由原电脑批准，导入授权文件后再恢复资产。只迁移资料可直接验证与恢复。"),6);
+            Add(help,Box(backup,"White",17,14),12);
+            var local=new StackPanel();
+            Add(local,Symbol("laptop","本机数据与版本",ink,15));
+            Add(local,Note("账簿与当前 Windows 账户关联。最小化不会锁定，离开电脑前请锁定到托盘或退出。"),9);
+            Add(local,Note(@"数据目录    %LOCALAPPDATA%\PortBook\Community"),7);
+            Add(local,Note("同一电脑升级时，保存编辑后从托盘完全退出，再替换原目录中的程序。"),6);
+            Add(local,T("PortBook  "+Edition+"    ·    Windows x64",12,green,true),10);
+            Add(help,Box(local,"White",17,14),12);
+            return help;
         }
         FrameworkElement Sample(bool dark){
             var panel=new DockPanel();
