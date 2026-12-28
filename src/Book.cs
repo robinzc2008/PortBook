@@ -84,8 +84,7 @@ public partial class Book {
     }
     public void Load(){
         CertificatesEnabled=File.Exists(PreferencesPath)&&File.ReadAllText(PreferencesPath)=="on";
-        Items=File.Exists(PathName)?Json.Deserialize<List<Entry>>(Open(File.ReadAllBytes(PathName))):new List<Entry>();
-        if(Items==null)throw new InvalidDataException();
+        ReadLedger(File.Exists(PathName)?Open(File.ReadAllBytes(PathName)):"[]");
     }
     public void Put(Entry e){
         var next=Items.ToList();
@@ -94,14 +93,21 @@ public partial class Book {
         Commit(next);
     }
     void Commit(List<Entry> next){
-        byte[] bytes=Seal(Json.Serialize(next));
+        WriteLedger(next,ProtectedApi);
+        NotifyChange();
+    }
+    void WriteLedger(List<Entry> next,bool protect){
+        if(next.Any(e=>e.Api&&!String.IsNullOrEmpty(e.Secret)&&e.ApiWrapped!=protect))
+            throw new InvalidDataException("密钥格式已变更，请重新打开记录。");
+        string json=protect?Json.Serialize(new ProtectedLedger{Format=LedgerFormat,Rows=next}):Json.Serialize(next);
+        byte[] bytes=Seal(json);
         Directory.CreateDirectory(Path.GetDirectoryName(PathName));
         string tmp=PathName+".new";
         File.WriteAllBytes(tmp,bytes);
         if(File.Exists(PathName))File.Replace(tmp,PathName,PathName+".previous");
         else File.Move(tmp,PathName);
         Items=next;
-        NotifyChange();
+        ProtectedApi=protect;
     }
     public static string ReadPrint(string path,bool host,string addr){
         if(!File.Exists(path))return null;

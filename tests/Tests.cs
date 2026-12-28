@@ -258,6 +258,7 @@ internal static class Tests {
             PortBook.LiveThemeTests(folder,Check);
             PortBook.InterfaceTests(folder,Check);
             PortBook.ReleaseTests(folder,Check);
+            PortBook.SecurityTests(folder,Check);
             RestorePlanTests(folder);
             var first=new Entry{Id=Guid.NewGuid().ToString("N"),Name="开发环境",Kind="服务器",User="demo",Port="2222",Host="alpha.example.com",DockerEnabled=true,Exclude="redis",Portal="https://example.com",TailName="studio",NoDue=true};
             var other=first.Copy();other.Id=Guid.NewGuid().ToString("N");other.Host="beta.example.org";other.Name="测试环境";other.Exclude=null;
@@ -559,6 +560,97 @@ public partial class PortBook {
         app.Navigate(5);
         check(app.chosen==archived.Id&&app.list.Children.Count==1,"archive separate");
     }
+    internal static void SecurityTests(string folder,Action<bool,string> check){
+        string path=Path.Combine(folder,"safety.dat");
+        var book=new Book(path);book.Load();
+        var store=new DesktopStore(path);
+        var defaults=store.Current;
+        check(!AcceptSecret(true,false,2,2,false)&&AcceptSecret(true,true,2,2,false),"required verification rejects cancel");
+        check(!AcceptSecret(true,true,2,3,false)&&!AcceptSecret(false,false,2,2,true),"locked and stale attempts never reveal or copy");
+        check(AcceptSecret(false,false,2,2,false),"default policy keeps confirmation flow");
+        check(!defaults.IdleLock&&!defaults.SessionLock&&!defaults.VerifyView&&!defaults.VerifyCopy&&
+            !defaults.PrivateClipboard&&!defaults.ProtectApi&&!book.ProtectedApi,"security upgrades off by default");
+        check(!defaults.ReducesProtection(new DesktopOptions{VerifyCopy=true,SessionLock=true}),"enabling options needs no additional approval");
+        check(new DesktopOptions{IdleLock=true}.ReducesProtection(new DesktopOptions{IdleLock=true,IdleMinutes=30})&&
+            new DesktopOptions{PrivateClipboard=true}.ReducesProtection(new DesktopOptions{PrivateClipboard=true,ClearSeconds=120}),"longer timeouts require verification");
+        foreach(var enabled in new[]{new DesktopOptions{IdleLock=true},new DesktopOptions{SessionLock=true},
+            new DesktopOptions{VerifyView=true},new DesktopOptions{VerifyCopy=true},new DesktopOptions{PrivateClipboard=true},new DesktopOptions{ProtectApi=true}})
+            check(enabled.ReducesProtection(defaults)&&!enabled.ReducesProtection(enabled.Copy()),"disabling a single protection needs verification");
+        File.WriteAllBytes(path+".desktop",Book.Seal("{\"Hue\":2,\"Mode\":1,\"Days\":14}"));
+        store=new DesktopStore(path);
+        check(!store.Unavailable&&store.Current.Hue==2&&store.Current.Days==14&&store.Current.IdleMinutes==5&&store.Current.ClearSeconds==30,"v1 preferences retained");
+        string original=Guid.NewGuid().ToString("N"),second=Guid.NewGuid().ToString("N"),pass=Guid.NewGuid().ToString("N");
+        var account=new Entry{Id="account",Name="Demo",Kind="账号密码",NoDue=true};
+        account.SetPassword(pass);book.Put(account);
+        var item=new Entry{Id="active",Kind="API",Name="Example",Secret=original,NoDue=true};
+        book.Put(item);
+        book.Put(new Entry{Id="other",Kind="API",Name="Earlier",Secret=second,Archived=true,NoDue=true});
+        book.Put(new Entry{Id="empty",Kind="API",Name="Empty",NoDue=true});
+        var old=File.ReadAllBytes(path);
+        var app=new PortBook(book);
+        Action<Button> click=b=>b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        DesktopOptions result=null;
+        var ui=new DesktopPanel(app,store.Current,false,false,false,false,()=>{},(o,b)=>result=o);
+        ui.ShowSecurity();
+        check(!ui.idleDelay.IsEnabled&&!ui.clearDelay.IsEnabled&&ui.protectApi.IsChecked==false,"secondary controls initially off");
+        ui.idle.IsChecked=ui.session.IsChecked=ui.verifyView.IsChecked=ui.verifyCopy.IsChecked=true;
+        ui.privateClip.IsChecked=ui.protectApi.IsChecked=true;
+        ui.idleDelay.SelectedIndex=3;ui.clearDelay.SelectedIndex=2;
+        ui.Tab(true);ui.ShowSecurity();
+        check(ui.idleDelay.IsEnabled&&ui.clearDelay.IsEnabled&&result==null&&old.SequenceEqual(File.ReadAllBytes(path)),"preview never converts the ledger");
+        click(ui.save);
+        check(result!=null&&result.IdleLock&&result.SessionLock&&result.VerifyView&&result.VerifyCopy&&result.PrivateClipboard&&
+            result.IdleMinutes==10&&result.ClearSeconds==60&&result.ProtectApi,"six independent preferences captured");
+        ui.Dialog.Content=null;
+        var frame=new Border{Child=ui.Root,Background=Paint(pale)};
+        frame.SetValue(System.Windows.Documents.TextElement.FontFamilyProperty,app.FontFamily);
+        Tests.Render(frame,Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"security.png"),582,645);
+        Appearance.Apply(1,2,true);
+        var sample=new DesktopPanel(app,defaults,true,false,true,false,()=>{},(o,b)=>{});
+        sample.ShowSecurity();sample.Dialog.Content=null;
+        var darkFrame=new Border{Child=sample.Root,Background=Paint(pale)};
+        darkFrame.SetValue(System.Windows.Documents.TextElement.FontFamilyProperty,app.FontFamily);
+        Tests.Render(darkFrame,Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"security-default.png"),580,715);
+        Tests.Render(darkFrame,Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"security-small.png"),415,430);
+        Appearance.Apply(0,0,false);
+        DesktopHost.SavePreferences(store,book,result);
+        check(book.ProtectedApi&&book.Items.Where(x=>x.Api).All(x=>x.ApiWrapped),"wrapped after save including archives");
+        check(File.ReadAllBytes(path+".previous").SequenceEqual(old),"conversion retains encrypted prior ledger");
+        var inside=Book.Open(File.ReadAllBytes(path));
+        check(!inside.Contains(original)&&!inside.Contains(second)&&!inside.Contains(pass),"no raw API values inside protected envelope");
+        var again=new Book(path);again.Load();
+        var prefs=new DesktopStore(path);
+        check(prefs.Current.IdleMinutes==10&&prefs.Current.SessionLock&&prefs.Current.VerifyView&&prefs.Current.VerifyCopy&&
+            prefs.Current.PrivateClipboard&&prefs.Current.ClearSeconds==60,"saved security switches survive restart");
+        check(again.ProtectedApi&&again.Items[1].ApiValue()==original&&again.Items[2].ApiValue()==second&&
+            again.Items[0].RevealPassword()==pass&&again.Items[3].Secret==null,"round trip and empty fields");
+        var backup=BackupData.Capture(again.Items);
+        check(backup.Rows.All(e=>e.Secret==null),"backup never includes individually protected values");
+        var edited=again.Items[1].Copy();edited.Name="Updated";again.Put(edited);
+        again.Load();check(again.Items[1].ApiValue()==original,"editing other fields retains wrapped API value");
+        var change=again.Items[1].Copy();
+        string replacement=Guid.NewGuid().ToString("N");
+        change.StoreApi(replacement,true);again.Put(change);
+        again.Load();check(again.Items[1].ApiValue()==replacement,"replace wrapped value");
+        var onDisk=File.ReadAllBytes(path);
+        bool refused=false;
+        try{again.Put(item);}catch(InvalidDataException){refused=true;}
+        check(refused&&onDisk.SequenceEqual(File.ReadAllBytes(path)),"reject stale storage format");
+        var reopened=new DesktopPanel(new PortBook(again),prefs.Current,true,false,true,false,()=>{},(o,b)=>{});
+        check(reopened.protectApi.IsChecked==true,"ledger determines protection after restart");
+        var broken=new Book(path);broken.Load();
+        broken.Items[2].Secret=Guid.NewGuid().ToString("D");
+        var revert=new DesktopOptions();
+        refused=false;
+        try{DesktopHost.SavePreferences(prefs,broken,revert);}catch(InvalidOperationException){refused=true;}
+        check(refused&&broken.ProtectedApi&&prefs.Current.SessionLock&&onDisk.SequenceEqual(File.ReadAllBytes(path)),"failed conversion restores preferences and retains ledger");
+        DesktopHost.SavePreferences(prefs,again,revert);again.Load();
+        check(!again.ProtectedApi&&again.Items[1].Secret==replacement&&again.Items[2].Secret==second&&
+            Book.Open(File.ReadAllBytes(path)).StartsWith("["),"switch off writes legacy encrypted list");
+        var hwnd=new IntPtr(21);
+        check(PrivateClipboard.Matches(55,55,hwnd,hwnd)&&!PrivateClipboard.Matches(55,56,hwnd,hwnd)&&
+            !PrivateClipboard.Matches(55,55,hwnd,new IntPtr(22))&&!PrivateClipboard.Matches(0,0,hwnd,hwnd),"clear only the same clipboard write");
+    }
     internal sealed partial class DesktopHost {
         internal bool CheckLifecycle(string folder,Action<bool,string> check){
             bool locked=parked&&window==null&&icon!=null&&icon.Visible&&app.Windows.Count==0;
@@ -572,6 +664,34 @@ public partial class PortBook {
             };
             var first=open();
             check(window==first&&app.MainWindow==first,"desktop attaches synthetic view");
+            check(!DueToLock(TimeSpan.FromDays(1)),"no default lock");
+            store.Store(new DesktopOptions{IdleLock=true,IdleMinutes=3,SessionLock=true});
+            StartProtection();
+            check(!DueToLock(TimeSpan.FromSeconds(179))&&DueToLock(TimeSpan.FromSeconds(180)),"idle threshold");
+            var root=first.Content;
+            var draft=first.AccountEditor(null,null);
+            draft.WindowStartupLocation=WindowStartupLocation.Manual;
+            draft.Left=-30000;draft.Top=-30000;draft.ShowActivated=false;
+            var form=draft.Content;
+            var field=Tests.Find<TextBox>(draft).First();
+            field.Text="unfinished";
+            draft.Show();draft.UpdateLayout();
+            var combo=Tests.Find<ComboBox>(draft).First();
+            combo.IsDropDownOpen=true;draft.UpdateLayout();
+            Cover();
+            draft.UpdateLayout();
+            check(!combo.IsDropDownOpen,"lock dismisses editor popup");
+            check(Locked&&first.Content!=root&&draft.Content!=form&&!field.IsVisible,"lock hides main and editor contents");
+            int revision=first.sessionRevision;
+            FinishResume(false,revision);
+            check(Locked&&draft.Content!=form,"cancelled verification keeps editor covered");
+            Cover();FinishResume(true,revision);
+            check(Locked,"stale approval ignored");
+            draft.Close();check(draft.IsVisible&&Locked,"window close cannot discard a locked draft");
+            FinishResume(true,first.sessionRevision);
+            check(!Locked&&first.Content==root&&draft.Content==form&&field.Text=="unfinished","draft survives lock and resume");
+            field.Clear();draft.Close();
+            store.Store(new DesktopOptions());StartProtection();
             var edit=new Window{Owner=first,ShowInTaskbar=false,Left=-30000,Top=-30000,ShowActivated=false};
             edit.Show();Exit();
             check(window==first&&!exiting,"tray exit protects an owned editor");
@@ -581,7 +701,7 @@ public partial class PortBook {
             var second=open();
             second.Close();
             check(window==null&&second.retired&&!exiting&&icon.Visible,"close to tray is opt-in");
-            var third=open();Exit();
+            var third=open();Cover();Exit();
             check(exiting&&third.retired&&window==null,"explicit exit overrides tray preference");
             return locked;
         }

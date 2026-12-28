@@ -78,6 +78,7 @@ public partial class PortBook {
         void Open(bool due){
             if(opening||exiting)return;
             if(window!=null){
+                if(shield!=null){FocusShield();return;}
                 ActivateCurrent();
                 if(due&&!Busy())window.Navigate(0,null,null,Slice.Reminder);
                 return;
@@ -101,12 +102,15 @@ public partial class PortBook {
             window=next;next.desktop=this;
             app.MainWindow=next;
             next.Closing+=(s,a)=>{
-                if(exiting||parking)return;
+                if(exiting||parking){clipboard.Clear();return;}
+                if(Locked){a.Cancel=true;return;}
                 if(Busy()){a.Cancel=true;ActivateCurrent();return;}
+                clipboard.Clear();
                 if(icon!=null&&store.Current.KeepInTray)parked=true;
                 else exiting=true;
             };
             next.Closed+=(s,a)=>{
+                StopProtection();
                 next.retired=true;
                 next.book.Changed-=BookChanged;
                 next.desktop=null;
@@ -117,6 +121,7 @@ public partial class PortBook {
             };
             if(next.GuidePending)next.ContentRendered+=next.FirstGuide;
             if(due)next.Navigate(0,null,null,Slice.Reminder);
+            StartProtection();
             next.Show();
             if(icon!=null)icon.Text="PortBook";
             if(store.Unavailable)next.status.Text="桌面设置无法读取，原文件已保留。";
@@ -137,6 +142,7 @@ public partial class PortBook {
         }
         internal void Park(){
             if(window==null||opening||exiting)return;
+            if(shield!=null){FocusShield();return;}
             if(icon==null){window.status.Text="无法使用系统托盘，请选择锁定并退出。";return;}
             if(Busy()){ActivateCurrent();return;}
             parked=true;parking=true;
@@ -144,6 +150,7 @@ public partial class PortBook {
         }
         internal void Exit(){
             if(opening||exiting)return;
+            if(Locked&&Busy()){FocusShield();return;}
             if(Busy()){ActivateCurrent();return;}
             exiting=true;
             if(window!=null)window.Close();else app.Shutdown();
@@ -167,20 +174,21 @@ public partial class PortBook {
         }
         internal int Horizon {get{return store.Current.Days;}}
         internal void Settings(){
-            if(window==null||Busy())return;
+            if(window==null||Busy()||Locked)return;
             var exe=System.Reflection.Assembly.GetExecutingAssembly().Location;
             var command=StartupOption.Command(exe);
             string original=null;
             bool startupOK=true;
             try{original=StartupOption.Read();startupOK=original==null||original==command;}
             catch(Exception){startupOK=false;}
+            bool originalProtection=window.book.ProtectedApi;
             var panel=new DesktopPanel(window,store.Current,icon!=null,original==command,startupOK,store.Unavailable,
                 ()=>Balloon("测试成功。正式提醒只显示到期数量。",true),(options,startup)=>{
                     string updated=startupOK&&icon!=null?(startup?command:null):original;
                     options.LastSent=store.Current.LastSent;
                     options.Snapshot(window.book);
                     StartupOption.Change(original,updated);
-                    try{store.Store(options);}
+                    try{SavePreferences(store,window.book,options);}
                     catch{
                         StartupOption.Change(updated,original);
                         throw;
@@ -189,7 +197,9 @@ public partial class PortBook {
                 });
             try{
                 if(panel.Dialog.ShowDialog()==true){
+                    if(window.book.ProtectedApi!=originalProtection){window.Refresh();window.RevealSelection();}
                     window.status.Text="已保存设置。";
+                    StartProtection();
                     Tick();
                 }
             }finally{Appearance.Apply(store.Current);}
@@ -200,7 +210,7 @@ public partial class PortBook {
             if(picture!=null){picture.Dispose();picture=null;}
         }
         public void Dispose(){
-            exiting=true;timer.Stop();
+            exiting=true;timer.Stop();StopProtection();
             listener.Unregister(null);wake.Dispose();DisposeTray();
         }
     }

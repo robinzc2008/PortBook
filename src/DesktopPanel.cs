@@ -34,6 +34,7 @@ public partial class PortBook {
             head.Margin=Space(2,0,2,14);DockPanel.SetDock(head,Dock.Top);Add(Root,head);
             var bottom=Row();bottom.Margin=Space(0,13);DockPanel.SetDock(bottom,Dock.Bottom);Add(Root,bottom);
             var form=new StackPanel();
+            value=value.Copy();value.ProtectApi=owner.book.ProtectedApi;
             BuildTabs(form,value);
             var startup=new StackPanel();
             Add(startup,Symbol("laptop","启动与托盘",green,15));
@@ -84,6 +85,7 @@ public partial class PortBook {
                 "错过提醒时间时，程序会在当天启动或唤醒后补发。完全退出后不会提醒。";
             save=B("保存设置",()=>{
                 var next=value.Copy();
+                ReadSecurity(next);
                 next.Mode=mode;next.Hue=hue;next.ReduceMotion=reduce.IsChecked==true;
                 next.Reminders=notify.IsChecked==true;next.KeepInTray=keep.IsChecked==true;
                 if(next.Reminders){
@@ -96,7 +98,13 @@ public partial class PortBook {
                     next.Minutes=at.Hour*60+at.Minute;
                     next.Days=DesktopOptions.Horizons[days.SelectedIndex];
                 }
-                commit(next,start.IsChecked==true);
+                if(owner.Locked||!save.IsEnabled)return;
+                bool run=start.IsChecked==true;
+                if(value.ReducesProtection(next)){
+                    ConfirmReduction(owner,next,run,commit);
+                    return;
+                }
+                commit(next,run);
                 if(Dialog.IsVisible)Dialog.DialogResult=true;
             },green,"White");
             save.IsEnabled=!unavailable;

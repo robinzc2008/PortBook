@@ -20,14 +20,14 @@ public partial class PortBook {
         if(conceal!=null)conceal.Content="查看密码";
         exposed=null;conceal=null;
     }
-    void Reveal(Entry e,TextBlock label,Button button){
+    async void Reveal(Entry e,TextBlock label,Button button){
         if(exposed!=null){HidePassword();return;}
-        if(MessageBox.Show(this,"显示 "+e.Name+" 的密码 15 秒？请确认周围无人旁观，且未共享屏幕。",
-           "PortBook",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
-        if(!IsActive || !button.IsVisible)return;
-        label.Text=e.RevealPassword();
-        exposed=label;conceal=button;button.Content="立即隐藏";
-        revealTimer.Start();
+        try{
+            if(!await AllowSecret(e,button,false))return;
+            label.Text=e.RevealPassword();
+            exposed=label;conceal=button;button.Content="立即隐藏";
+            revealTimer.Start();
+        }catch(Exception){HidePassword();status.Text="未能显示密码，请检查 Windows Hello 或本机账户。";}
     }
     void AccountTemplates(){
         var panel=new StackPanel();

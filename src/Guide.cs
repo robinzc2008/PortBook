@@ -38,7 +38,7 @@ public partial class PortBook {
             ResizeMode=ResizeMode.NoResize,UseLayoutRounding=true,Background=Paint(pale)};
         Action selected=null;
         dialog.Content=GuideContent(action=>{selected=action;dialog.Close();});
-        dialog.PreviewKeyDown+=(s,e)=>{if(e.Key==Key.Escape){e.Handled=true;dialog.Close();}};
+        dialog.PreviewKeyDown+=(s,e)=>{if(!Locked&&e.Key==Key.Escape){e.Handled=true;dialog.Close();}};
         dialog.ShowDialog();
         RememberGuide();
         if(selected!=null&&IsVisible)selected();

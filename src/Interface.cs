@@ -97,6 +97,7 @@ public partial class PortBook {
         bottom.HorizontalAlignment=HorizontalAlignment.Right;
         var cancel=B("取消",dialog.Close);
         dialog.KeyDown+=(s,a)=>{
+            if(Covered(dialog))return;
             if(a.Key==Key.Escape&&!a.IsRepeat){a.Handled=true;dialog.Close();}
         };
         var shortcut=T("Ctrl + S 保存",12,muted);
@@ -104,6 +105,7 @@ public partial class PortBook {
         Add(bottom,cancel);save.Margin=new Thickness(0);save.MinWidth=110;Add(bottom,save);
         save.ToolTip="保存  Ctrl + S";
         dialog.PreviewKeyDown+=(s,a)=>{
+            if(Covered(dialog))return;
             if(a.Key!=Key.S||Keyboard.Modifiers!=ModifierKeys.Control||!save.IsEnabled||a.IsRepeat)return;
             a.Handled=true;save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         };

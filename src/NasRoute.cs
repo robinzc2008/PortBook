@@ -131,7 +131,7 @@ public partial class PortBook {
         status.Text="正在验证服务器，优先使用主地址…";
         try{
             var route=await Task.Run(()=>NasRoute.Select(source));
-            if(retired||!book.Items.Contains(source)||OwnedWindows.Count>0||chosen!=source.Id){
+            if(retired||Locked||!book.Items.Contains(source)||OwnedWindows.Count>0||chosen!=source.Id){
                 status.Text="记录已变更，请重新操作。";return;
             }
             status.Text="已验证 "+NasRoute.Describe(route);

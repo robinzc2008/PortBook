@@ -17,6 +17,7 @@ public partial class PortBook {
                 "PortBook · 未保存的修改",MessageBoxButton.YesNo,MessageBoxImage.Question,
                 MessageBoxResult.No)==MessageBoxResult.Yes;
             dialog.Closing+=(s,a)=>{
+                if(Covered(dialog)){a.Cancel=true;return;}
                 if(!a.Cancel&&dialog.IsLoaded&&!completed&&Changed&&!ConfirmDiscard())a.Cancel=true;
             };
         }

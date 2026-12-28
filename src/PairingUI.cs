@@ -111,6 +111,7 @@ public partial class PortBook {
             if(pick.ShowDialog(window)!=true)return;
             if(File.Exists(pick.FileName))throw new IOException("请使用新的文件名。");
             if(MessageBox.Show(window,"为便于 AI 和 OpenSSH 连接，本机生成的独立密钥不设口令。同一 Windows 用户下的程序可以直接使用它。请只在可信的个人电脑上继续。","确认生成设备申请",MessageBoxButton.OKCancel,MessageBoxImage.Warning,MessageBoxResult.Cancel)!=MessageBoxResult.OK)return;
+            if(app.Locked)return;
             var req=Pairing.Request(Pairing.LocalKey,true);
             Pairing.Write(pick.FileName,req);
             savedRequest=pick.FileName;requestPrint=req.Verify();
@@ -130,7 +131,7 @@ public partial class PortBook {
         }
         void Import(){
             var open=new OpenFileDialog{Filter="授权文件|*.pbgrant"};
-            if(open.ShowDialog(window)!=true)return;
+            if(open.ShowDialog(window)!=true||app.Locked)return;
             string digest=Pairing.Digest(open.FileName);
             var receipt=Pairing.Read<Receipt>(open.FileName);
             if(digest!=Pairing.Digest(open.FileName))throw new InvalidDataException("文件发生变化，请重新选择。");
@@ -139,6 +140,7 @@ public partial class PortBook {
             if(fresh.Count==0){MessageBox.Show(window,"这些服务器已经在本机账簿中，已有记录保持不变。","无需重复导入");return;}
             if(MessageBox.Show(window,"请与原电脑核对授权文件的核对码\n"+digest+"\n\n"+String.Join("\n",fresh.Select(x=>x.User+"@"+Book.Address(x)))+
                 "\n\n仅在核对码相同时导入，已有记录保持不变。","导入服务器",MessageBoxButton.OKCancel,MessageBoxImage.Question,MessageBoxResult.Cancel)!=MessageBoxResult.OK)return;
+            if(app.Locked)return;
             foreach(var item in fresh)Pairing.SaveHosts(item,receipt.Grants.Single(g=>g.Id==item.Id));
             app.book.AddServers(fresh);
             app.Navigate(1,fresh[0].Id);
@@ -218,12 +220,14 @@ public partial class PortBook {
                 var response=new Receipt{Fingerprint=fp};
                 var grants=selected.Select(Pairing.Describe).ToArray();
                 var save=new SaveFileDialog{Title="选择授权文件的保存位置，确认后写入",Filter="授权文件|*.pbgrant",DefaultExt=".pbgrant",FileName="授权-"+req.Device+".pbgrant"};
-                if(save.ShowDialog(window)!=true)return;
+                if(save.ShowDialog(window)!=true||app.Locked)return;
                 if(File.Exists(save.FileName)){MessageBox.Show(window,"请使用新文件名，已有文件保持不变。");return;}
                 var summary=String.Join("\n",selected.Select(x=>x.User+"@"+Book.Address(x)));
                 if(MessageBox.Show(window,"请与新电脑逐字核对指纹\n"+fp+"\n\n允许 "+req.Device+" 持续登录以下账号？\n"+summary+
                     "\n\nroot 是完整管理员权限。授权会添加公钥，直到在服务器撤销。","授权前核对",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
-                if(!await Hello.Verify(window,"授权新设备 "+req.Device+" 使用所选 SSH 账号")){MessageBox.Show(window,"已取消，未授权。");return;}
+                int revision=app.sessionRevision;
+                if(app.Locked||!await Hello.Verify(window,"授权新设备 "+req.Device+" 使用所选 SSH 账号")||
+                    app.Locked||app.sessionRevision!=revision){if(!app.Locked)MessageBox.Show(window,"已取消，未授权。");return;}
                 var failed=new List<string>();
                 var progress=T("正在授权…",14,green,true);
                 Add(body,progress,12);

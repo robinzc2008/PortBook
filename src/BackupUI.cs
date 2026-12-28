@@ -181,7 +181,7 @@ public partial class PortBook {
             if(password!=again.Password){Notify("两次输入的口令不同，请重新核对。");return;}
             var pick=new SaveFileDialog{Title="保存加密备份，请使用新文件名",Filter=format,DefaultExt=".pbbackup",
                 FileName="PortBook-"+DateTime.Now.ToString("yyyyMMdd-HHmmss")+".pbbackup"};
-            if(pick.ShowDialog(dialog)!=true)return;
+            if(pick.ShowDialog(dialog)!=true||app.Locked)return;
             string path=pick.FileName;
             if(File.Exists(path)){Notify("文件已存在。请选择其他文件名，已有备份会保留。");return;}
             Lock(true);Notify("正在创建并回读校验…",false);
@@ -204,6 +204,7 @@ public partial class PortBook {
             if(!plan.Current(app.book)){Notify("账簿已变化，请重新验证文件。");return;}
             if(MessageBox.Show(dialog,"将新增 "+plan.Pending.Count+" 条记录，保留本机全部已有记录。继续吗？",
                 "确认恢复",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+            if(app.Locked)return;
             try{app.book.ApplyRestore(plan);}
             catch(Exception){Notify("未能保存。请检查本机数据目录和剩余空间，再重新验证文件。");return;}
             app.Navigate(Home);

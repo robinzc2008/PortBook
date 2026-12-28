@@ -9,10 +9,20 @@ internal sealed class DesktopOptions {
     public bool KeepInTray,Reminders;
     public int Mode,Hue;
     public bool ReduceMotion;
+    public bool IdleLock,SessionLock,VerifyView,VerifyCopy,PrivateClipboard;
+    public int IdleMinutes=5,ClearSeconds=30;
+    public static readonly int[] Delays={1,3,5,10,15,30,60},Durations={15,30,60,120};
+    // The ledger format is authoritative even if desktop settings are reset.
+    [ScriptIgnore] public bool ProtectApi;
     public int Days=7,Minutes=540;
     public string LastSent="";
     public string[] Dates=new string[0];
     public DesktopOptions Copy(){return (DesktopOptions)MemberwiseClone();}
+    internal bool ReducesProtection(DesktopOptions next){
+        return (IdleLock&&(!next.IdleLock||next.IdleMinutes>IdleMinutes))||
+            (SessionLock&&!next.SessionLock)||(VerifyView&&!next.VerifyView)||(VerifyCopy&&!next.VerifyCopy)||
+            (PrivateClipboard&&(!next.PrivateClipboard||next.ClearSeconds>ClearSeconds))||(ProtectApi&&!next.ProtectApi);
+    }
     public static readonly int[] Horizons={1,3,7,14,30};
     public static string Day(DateTime value){return value.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture);}
     public static bool Eligible(Entry e){
@@ -33,7 +43,8 @@ internal sealed class DesktopOptions {
     }
     public bool Valid(){
         DateTime day;
-        return Horizons.Contains(Days)&&Minutes>=0&&Minutes<1440&&Dates!=null&&
+        return Delays.Contains(IdleMinutes)&&Durations.Contains(ClearSeconds)&&
+            Horizons.Contains(Days)&&Minutes>=0&&Minutes<1440&&Dates!=null&&
             Dates.All(x=>DateTime.TryParseExact(x,"yyyy-MM-dd",CultureInfo.InvariantCulture,DateTimeStyles.None,out day));
     }
 }

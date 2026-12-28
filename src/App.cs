@@ -66,6 +66,7 @@ public partial class PortBook : Window {
         this.Title="PortBook";
         revealTimer.Tick+=(s,a)=>HidePassword();
         PreviewKeyDown+=(s,a)=>{
+            if(Locked)return;
             if(a.Key==Key.OemComma&&Keyboard.Modifiers==ModifierKeys.Control){
                 a.Handled=true;if(!a.IsRepeat)ShowSettings();
             }
@@ -193,7 +194,7 @@ public partial class PortBook : Window {
     }
     DateTime renderedDay;
     void RefreshDate(){
-        if(renderedDay==DateTime.Today)return;
+        if(Locked||renderedDay==DateTime.Today)return;
         Refresh();RevealSelection();
     }
     void Refresh(){
@@ -342,8 +343,12 @@ public partial class PortBook : Window {
             Add(info,new Expander{Header=T("密钥路径与主机指纹",13,ink,true),Content=files,IsExpanded=false,
                 HorizontalContentAlignment=HorizontalAlignment.Stretch},14);
         }else if(e.Api){
-            Info(info,"API Key",String.IsNullOrEmpty(e.Secret)?"未保存":"已加密保存");
-            if(!String.IsNullOrEmpty(e.Secret))Add(info,B("复制 API Key",()=>{if(Confirm("将密钥复制到系统剪贴板？剪贴板历史和同步可能保留副本。"))CopyValue(e.Secret);}),10);
+            Info(info,"API Key",String.IsNullOrEmpty(e.Secret)?"未保存":e.ApiWrapped?"已单独加密":"已加密保存");
+            if(!String.IsNullOrEmpty(e.Secret)){
+                Button copy=null;
+                copy=B("复制 API Key",()=>CopyApi(e,copy));
+                Add(info,copy,10);
+            }
         }
         if(!String.IsNullOrEmpty(e.Checked))Info(info,"上次核对",e.Checked);
         Add(view,Box(info),15);
@@ -405,9 +410,9 @@ public partial class PortBook : Window {
         status.Text="正在读取 CertD 状态…";
         try{
             var route=await Task.Run(()=>NasRoute.Select(nas));
-            if(retired)return;
+            if(retired||Locked)return;
             var report=await Task.Run(()=>CertdReport.Fetch(route,asset.CertDomain));
-            if(retired||!book.Items.Contains(asset)||!book.Items.Contains(nas)||OwnedWindows.Count>0){
+            if(retired||Locked||!book.Items.Contains(asset)||!book.Items.Contains(nas)||OwnedWindows.Count>0){
                 status.Text="记录正在编辑或已更改，请稍后重新同步。";return;
             }
             var next=WithReport(asset,report);
@@ -435,7 +440,7 @@ public partial class PortBook : Window {
         status.Text="正在读取 "+e.Host+" 的 HTTPS 证书…";
         try{
             string due=await Task.Run(()=>Book.CheckCertificate(e.Host));
-            if(retired||!book.VisibleItems.Contains(e)||OwnedWindows.Count>0){status.Text="记录正在编辑或已变更，请稍后再检查证书。";return;}
+            if(retired||Locked||!book.VisibleItems.Contains(e)||OwnedWindows.Count>0){status.Text="记录正在编辑或已变更，请稍后再检查证书。";return;}
             status.Text=e.Host+" 证书到期日 "+due;
             if(e.Linked&&e.Certd!=null){
                 var verified=e.Copy();
@@ -456,7 +461,7 @@ public partial class PortBook : Window {
     void Export(){
         if(!book.Upcoming.Any()){MessageBox.Show("请先填写至少一个今天或以后的到期日。");return;}
         var dialog=new SaveFileDialog{FileName="PortBook-到期提醒.ics",Filter="日历文件|*.ics"};
-        if(dialog.ShowDialog(this)==true){File.WriteAllText(dialog.FileName,book.Calendar(),new System.Text.UTF8Encoding(false));status.Text="已导出名称与日期。请导入日历，并核对 30、7、1 天提醒。";}
+        if(dialog.ShowDialog(this)==true&&!Locked){File.WriteAllText(dialog.FileName,book.Calendar(),new System.Text.UTF8Encoding(false));status.Text="已导出名称与日期。请导入日历，并核对 30、7、1 天提醒。";}
     }
 
     void Edit(Entry original,bool renewal=false,string kind=null){
@@ -514,6 +519,7 @@ public partial class PortBook : Window {
                         !Confirm("切换到账号表单会放弃本次未保存的输入。继续吗？")){
                         type.SelectedItem=a.RemovedItems.Count>0?a.RemovedItems[0]:e.Kind;return;
                     }
+                    if(Locked){type.SelectedItem=e.Kind;return;}
                     edits.Finish(true);return;
                 }
                 vis();
@@ -568,7 +574,8 @@ public partial class PortBook : Window {
                 }else if(n.Api){
                     Uri url;
                     if(n.Host!=""&&(!Uri.TryCreate(n.Host,UriKind.Absolute,out url)||url.Scheme!="https"||url.Query!=""||url.Fragment!=""||url.UserInfo!=""))throw new Exception("API 地址请填不含凭据、参数和片段的 HTTPS 基础网址，或留空。");
-                    if(password.SecurePassword.Length>0)n.Secret=password.Password;
+                    using(var pending=password.SecurePassword)
+                        if(pending.Length>0)n.StoreApi(password.Password,book.ProtectedApi);
                 }else{
                     if(!Book.ValidHost(n.Host))throw new Exception("证书检查请填写实际域名，例如 www.example.com。");
                     if(n.Host!=e.Host){
@@ -579,6 +586,7 @@ public partial class PortBook : Window {
                     }
                 }
             }
+            if(Locked)return;
             Save(n);edits.Finish();
         },green,"White");
         EditorFooter(bottom,save,dialog);

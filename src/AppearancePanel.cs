@@ -12,16 +12,17 @@ public partial class PortBook {
         readonly StackPanel appearance=new StackPanel();
         readonly UniformGrid modes=new UniformGrid{Columns=3},colors=new UniformGrid{Columns=5};
         readonly ScrollViewer page=Scroll(null);
-        Button appearanceTab,desktopTab,helpTab;
-        StackPanel desktopPage,helpPage;
+        Button appearanceTab,desktopTab,helpTab,securityTab;
+        StackPanel desktopPage,helpPage,securityPage;
         readonly TextBlock description=T("",12,muted);
         internal void Tab(bool visual){ShowPage(visual?appearanceTab:desktopTab);}
         internal void ShowHelp(){ShowPage(helpTab);}
+        internal void ShowSecurity(){ShowPage(securityTab);}
         void ShowPage(Button active){
             if(appearanceTab==null)return;
-            page.Content=active==appearanceTab?appearance:active==desktopTab?desktopPage:helpPage;
+            page.Content=active==appearanceTab?appearance:active==desktopTab?desktopPage:active==securityTab?securityPage:helpPage;
             page.ScrollToTop();
-            foreach(var item in new[]{appearanceTab,desktopTab,helpTab}){
+            foreach(var item in new[]{appearanceTab,desktopTab,securityTab,helpTab}){
                 bool selected=item==active;
                 item.Background=Paint(selected?"Surface":"Transparent");
                 item.Foreground=Paint(selected?green:muted);
@@ -32,13 +33,15 @@ public partial class PortBook {
         }
         void BuildTabs(StackPanel form,DesktopOptions value){
             desktopPage=form;
-            var tabs=new UniformGrid{Columns=3};
+            var tabs=new UniformGrid{Columns=4};
             appearanceTab=B("外观",()=>Tab(true));
             desktopTab=B("启动与提醒",()=>Tab(false));
+            securityTab=B("安全",ShowSecurity);
+            securityPage=BuildSecurity(value);
             helpPage=HelpContent();
             helpTab=B("使用帮助",ShowHelp);
-            foreach(var item in new[]{appearanceTab,desktopTab,helpTab}){
-                item.Margin=Space();item.Padding=Space(9,7,9,7);Add(tabs,item);
+            foreach(var item in new[]{appearanceTab,desktopTab,securityTab,helpTab}){
+                item.Margin=Space();item.Padding=Space(3,7,3,7);Add(tabs,item);
             }
             var bar=Box(tabs,"#EBEEF4",3,11);bar.Margin=Space(0,0,0,13);
             DockPanel.SetDock(bar,Dock.Top);Add(Root,bar);Add(Root,page);
