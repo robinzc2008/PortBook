@@ -35,6 +35,57 @@ internal static class Tests {
         foreach(var child in LogicalTreeHelper.GetChildren(element).OfType<DependencyObject>())
             foreach(var found in Find<T>(child))yield return found;
     }
+    static void GuideTests(string folder){
+        var data=new Book(Path.Combine(folder,"guide.dat"));data.Load();
+        var host=new PortBook(data);
+        Action selected=null;
+        int exits=0;
+        Action<Action> exit=action=>{selected=action;exits++;};
+        var view=host.GuideContent(exit);
+        Func<string,bool> has=text=>Find<TextBlock>(view).Any(t=>t.Text.Contains(text));
+        Action<string> click=text=>Find<Button>(view).Single(b=>Equals(b.Content,text)||
+            (b.Content is DependencyObject&&Find<TextBlock>((DependencyObject)b.Content).Any(t=>t.Text==text)))
+            .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Action<string> render=name=>{
+            view.SetValue(System.Windows.Documents.TextElement.FontFamilyProperty,host.FontFamily);
+            Render(view,Path.Combine(AppDomain.CurrentDomain.BaseDirectory,name+".png"),630,526);
+        };
+        Check(host.GuidePending&&has("记录一台服务器")&&has("保存网站或应用账号"),"first launch choices");
+        render("guide");
+        click("下一步  →");
+        render("guide-daily");
+        view.Measure(new Size(490,365));view.Arrange(new Rect(0,0,490,365));view.UpdateLayout();
+        var scroller=Find<ScrollViewer>(view).Single();
+        var next=Find<Button>(view).Single(b=>Equals(b.Content,"下一步  →"));
+        var pt=next.TranslatePoint(new Point(next.ActualWidth,next.ActualHeight),view);
+        Check(scroller.ScrollableHeight>0&&scroller.ViewportHeight>0&&pt.Y<=365&&pt.X<=490,"small guide keeps footer visible");
+        Check(has("Ctrl + F")&&has("同步 Docker"),"guide daily tasks");
+        click("上一步");click("03    备份与换机");
+        Check(has("先授权再恢复")&&has("资产备份不包含")&&has("验证与恢复"),"guide restore scope");
+        render("guide-transfer");
+        click("完成");
+        Check(exits==1&&selected==null&&host.GuidePending,"guide completion without action");
+        host.RememberGuide();
+        Check(!new PortBook(data).GuidePending&&!File.Exists(data.PathName),"guide preference independent of book");
+        data.Put(new Entry{Id="one",Name="hidden-name",Kind="服务器",User="hidden-user",Notes="hidden-note",NoDue=true});
+        data.Put(new Entry{Id="two",Kind="账号密码",Name="hidden-account",Archived=true,NoDue=true});
+        data.Put(new Entry{Id="three",Kind="证书",Name="hidden-cert",Archived=true});
+        var bytes=File.ReadAllBytes(data.PathName);
+        host=new PortBook(data);
+        view=host.GuideContent(exit);
+        render("guide-local");
+        Check(has("保存 3 条")&&has("首页显示 1 条")&&has("已归档 1 条")&&has("隐藏证书 1 条")&&!has("hidden-"),"guide aggregate only");
+        click("跳过指引");
+        Check(exits==2&&selected==null,"guide skip");
+        click("看账号  →");
+        Check(exits==3&&selected!=null,"guide opens account directory on request");
+        selected();
+        Check(Find<TextBox>(host).Any(t=>t.IsVisible||t.Visibility==Visibility.Visible)&&Find<TextBlock>(host).Any(t=>t.Text=="账号密码"),"guide account navigation");
+        click("02    日常管理");click("试试搜索  →");selected();
+        Check(Find<TextBox>(host).Any(t=>t.Text==""),"guide search navigation");
+        host.RememberGuide();
+        Check(!host.GuidePending&&bytes.SequenceEqual(File.ReadAllBytes(data.PathName)),"guide restart and actions preserve ledger");
+    }
     static void AccessTests(Book book,string folder){
         var app=new PortBook(book);
         var owner=new Window();
@@ -174,6 +225,7 @@ internal static class Tests {
                 app.Resources=(ResourceDictionary)XamlReader.Load(stream);
             var book=new Book(Path.Combine(folder,"test.dat"));book.Load();
             Check(book.Items.Count==0&&!File.Exists(book.PathName),"blank install");
+            GuideTests(folder);
             Preview(book,Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"first-use.png"));
             AccessTests(book,folder);
             PortBook.CatalogTests(folder,Check);

@@ -58,9 +58,12 @@ public partial class PortBook : Window {
     public PortBook(Book data){
         book=data;
 
-        this.Title="PortBook v0.7.0    /    通用版";
+        this.Title="PortBook v0.7.1    /    通用版";
         revealTimer.Tick+=(s,a)=>HidePassword();
         PreviewKeyDown+=(s,a)=>{
+            if(a.Key==Key.F1&&Keyboard.Modifiers==ModifierKeys.None){
+                a.Handled=true;if(!a.IsRepeat)ShowGuide();
+            }
             if(a.Key==Key.Escape){
                 if(exposed!=null)HidePassword();
                 else if(search.IsKeyboardFocused)search.Clear();
@@ -102,7 +105,13 @@ public partial class PortBook : Window {
         Add(foot,FootAction("lock","锁定并退出",Close),6);
         DockPanel.SetDock(foot,Dock.Bottom);side.Children.Add(foot);
         var head=new StackPanel();
-        Add(head,Brand(),6);
+        var help=B("?",ShowGuide,"#243F55",accent);
+        help.Width=help.Height=24;help.Padding=help.Margin=Space();help.FontSize=15;
+        help.ToolTip="新手指引  F1";
+        System.Windows.Automation.AutomationProperties.SetName(help,"新手指引");
+        var logo=new Viewbox{Child=Brand(),StretchDirection=System.Windows.Controls.StretchDirection.DownOnly,
+            HorizontalAlignment=HorizontalAlignment.Left,Margin=Space(0,0,7)};
+        Add(head,Pair(logo,help),6);
         Add(head,nav,16);
         side.SizeChanged+=(s,a)=>{
             compactNav=side.ActualHeight<666;
@@ -132,7 +141,10 @@ public partial class PortBook : Window {
         left=Box(middle,"White",16,0);Grid.SetColumn(left,1);layout.Children.Add(left);
         detail=new DockPanel{Margin=Space(23,18,20,10)};
         status=T("本机账簿    ·    Ctrl + F 搜索    ·    Ctrl + N 新增",12,muted);
-        status.Margin=Space(0,9,0,6);DockPanel.SetDock(status,Dock.Bottom);detail.Children.Add(status);
+        var guide=B("新手指引   F1",ShowGuide,pale,green);
+        guide.Padding=Space(8,4,8,4);guide.FontSize=12;
+        var footer=Pair(status,guide);
+        footer.Margin=Space(0,5,0,2);DockPanel.SetDock(footer,Dock.Bottom);detail.Children.Add(footer);
         scroll=Scroll(view);detail.Children.Add(scroll);
         view.Margin=Space(0,0,8,0);Grid.SetColumn(detail,2);layout.Children.Add(detail);
         var dateTimer=new DispatcherTimer{Interval=TimeSpan.FromMinutes(1)};
@@ -530,6 +542,7 @@ public partial class PortBook : Window {
                 var data=new Book(Path.Combine(Book.Folder,"assets.dat"));
                 data.Load();
                 var window=new PortBook(data);
+                if(window.GuidePending)window.ContentRendered+=window.FirstGuide;
                 app.MainWindow=window;app.ShutdownMode=ShutdownMode.OnMainWindowClose;
                 app.Run(window);
             }

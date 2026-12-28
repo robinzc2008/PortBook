@@ -7,8 +7,8 @@ using System.Reflection;
 
 [assembly:AssemblyTitle("PortBook")]
 [assembly:AssemblyProduct("PortBook Community")]
-[assembly:AssemblyVersion("0.7.0.0")]
-[assembly:AssemblyFileVersion("0.7.0.0")]
+[assembly:AssemblyVersion("0.7.1.0")]
+[assembly:AssemblyFileVersion("0.7.1.0")]
 
 public partial class Book {
     public static bool CertName(string name){

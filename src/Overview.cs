@@ -106,7 +106,7 @@ public partial class PortBook {
         var metrics=new UniformGrid{Columns=4};
         int accounts=active.Count(e=>e.Account),soon=active.Count(e=>InSlice(e,Slice.Soon));
         var tiles=new[]{
-            Metric("全部资产",active.Count,"不含已归档记录","grid",green,"#DDF4EB",()=>Navigate(0)),
+            Metric("全部资产",active.Count,CountNote(),"grid",green,"#DDF4EB",()=>Navigate(0)),
             Metric("服务器",servers.Count,"查看连接与续费","server",blue,"#E6EFFF",()=>Navigate(1)),
             Metric("账号密码",accounts,"待补密码 "+active.Count(e=>InSlice(e,Slice.Missing))+" 条","key",purple,"#EFE9FC",()=>Navigate(Accounts)),
             Metric("30 天内到期",soon,"今天到期 "+active.Count(e=>!e.Account&&e.Days==0)+" 条","clock",amber,"#FFF0DC",()=>Navigate(0,null,null,Slice.Soon))
