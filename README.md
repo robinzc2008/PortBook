@@ -1,5 +1,7 @@
 # PortBook · v1.1.0
 
+[GNU GPL v3.0](LICENSE) · `GPL-3.0-only` · [授权与源码](#license)
+
 **[下载 PortBook.exe · Windows x64](https://github.com/robinzc2008/PortBook/releases/download/v1.1.0/PortBook.exe)**　·　[发布说明](https://github.com/robinzc2008/PortBook/releases/tag/v1.1.0)　·　[SHA-256 校验文件](https://github.com/robinzc2008/PortBook/releases/download/v1.1.0/PortBook.exe.sha256)
 
 **把服务器、网站账号、API 密钥和证书放进同一本 Windows 本地账簿。** 打开首页就能看到下一笔续费、待补的资料和常用服务。没有服务器也可以单独记账号或 API。
@@ -396,7 +398,7 @@ python -B scripts/check_release.py --binary
 
 ```powershell
 python -B scripts/check_release.py --binary
-git add -- .gitignore .gitattributes README.md CHANGELOG.md build.ps1 src tests scripts
+git add -- .gitignore .gitattributes LICENSE README.md CHANGELOG.md build.ps1 src tests scripts
 git diff --cached --check
 python -B scripts/check_release.py --staged --binary
 git diff --cached
@@ -405,3 +407,14 @@ git diff --cached
 逐步确认通过后再提交，创建对应的 `v主版本.次版本.修订号` 附注标签，核对目标仓库与可见性，将主分支和该标签一起推送至 GitHub。检查脚本使用文件白名单和常见敏感信息模式，无法识别所有自定义域名、用户名或凭据。发布前还需人工复核并在本机比对个人标识，切勿将比对清单写进仓库。
 
 </details>
+
+<a name="license"></a>
+## 授权与源码
+
+Copyright © 2026 robinzc2008
+
+PortBook 采用 [GNU 通用公共许可证第 3 版](LICENSE)（`GPL-3.0-only`，仅第 3 版）。此授权也适用于已发布的 [v1.1.0 Windows 程序](https://github.com/robinzc2008/PortBook/releases/tag/v1.1.0)及其[对应源码](https://github.com/robinzc2008/PortBook/tree/v1.1.0)。
+
+你可以运行、修改和商业使用 PortBook。向他人分发原版或修改版时，请保留版权和许可声明、附上许可证全文。分发修改版时请注明修改及日期，并按 GPLv3 授权。分发可执行文件时，还需按许可证第 6 条提供完整的对应源码。仅在本机使用或修改无需公开源码。
+
+在适用法律允许的范围内，本程序不提供任何担保，包括适销性或特定用途适用性担保。完整条款以 [LICENSE](LICENSE) 为准。

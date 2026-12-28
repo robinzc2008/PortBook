@@ -1,5 +1,6 @@
 """Check release inputs without printing the values that triggered a rule."""
 import argparse
+import hashlib
 from pathlib import Path
 import re
 import subprocess
@@ -7,7 +8,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 ALLOWED = re.compile(
-    r"(?:\.gitignore|\.gitattributes|README\.md|CHANGELOG\.md|build\.ps1"
+    r"(?:\.gitignore|\.gitattributes|LICENSE|README\.md|CHANGELOG\.md|build\.ps1"
     r"|src/(?:[A-Za-z]+\.cs|Theme\.xaml|app\.manifest|docker_sites\.py|certd_status\.py)"
     r"|tests/(?:Tests\.cs|test_adapters\.py)|scripts/check_release\.py)"
 )
@@ -23,6 +24,8 @@ RULES = {
 }
 IP = re.compile(r"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w.])")
 FIXTURES = {"0.0.0.0", "127.0.0.1", "100.64.0.1"}
+# https://www.gnu.org/licenses/gpl-3.0.txt (LF)
+GPL3_SHA256 = "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
 
 
 def without_version(data, name, version):
@@ -81,6 +84,7 @@ def main():
     if args.preview and not args.binary:
         parser.error("--preview requires --binary")
     blocked = False
+    license_ok = False
     count = 0
     readme = git("show", ":README.md") if args.staged else (ROOT / "README.md").read_bytes()
     match = re.match(r"# PortBook · v(\d+\.\d+\.\d+)\r?\n", readme.decode("utf-8-sig"))
@@ -93,7 +97,10 @@ def main():
             print("BLOCK: unexpected file outside source allowlist")
             blocked = True
             continue
-        data = read().decode("utf-8-sig")
+        raw = read()
+        if name == "LICENSE":
+            license_ok = hashlib.sha256(raw.replace(b"\r\n", b"\n")).hexdigest() == GPL3_SHA256
+        data = raw.decode("utf-8-sig")
         count += 1
         flags = set(issues(without_version(data, name, version)))
         if name == "src/Settings.cs" and not all(
@@ -110,6 +117,9 @@ def main():
         if flags:
             print("BLOCK", name, sorted(flags))
             blocked = True
+    if not license_ok:
+        print("BLOCK missing or modified GPLv3 license")
+        blocked = True
     if args.binary:
         output = ROOT / "dist" / ("preview" if args.preview else "")
         binary = (output / "PortBook.exe").read_bytes()
