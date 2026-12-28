@@ -6,7 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Automation;
 
 public partial class PortBook {
-    internal sealed class DesktopPanel {
+    internal sealed partial class DesktopPanel {
         internal readonly Window Dialog;
         internal readonly CheckBox keep,start,notify;
         internal readonly ComboBox days;
@@ -30,10 +30,11 @@ public partial class PortBook {
             if(owner.IsVisible)Dialog.Owner=owner;
             Root=new DockPanel{Margin=Space(21,17,21,16)};
             Dialog.Content=Root;
-            var head=Pair(T("设置中心",23,ink,true),T("PortBook   /   v0.8.0",12,muted));
+            var head=Pair(T("设置中心",23,ink,true),T("PortBook   /   v0.9.0",12,muted));
             head.Margin=Space(2,0,2,14);DockPanel.SetDock(head,Dock.Top);Add(Root,head);
             var bottom=Row();bottom.Margin=Space(0,13);DockPanel.SetDock(bottom,Dock.Bottom);Add(Root,bottom);
-            var form=new StackPanel();Add(Root,Scroll(form));
+            var form=new StackPanel();
+            BuildTabs(form,value);
             var startup=new StackPanel();
             Add(startup,Symbol("laptop","启动与托盘",green,15));
             start=Switch("登录 Windows 时启动到托盘",automatic,tray&&canRegister&&!unavailable);
@@ -83,10 +84,12 @@ public partial class PortBook {
                 "错过提醒时间时，程序会在当天启动或唤醒后补发。完全退出后不会提醒。";
             save=B("保存设置",()=>{
                 var next=value.Copy();
+                next.Mode=mode;next.Hue=hue;next.ReduceMotion=reduce.IsChecked==true;
                 next.Reminders=notify.IsChecked==true;next.KeepInTray=keep.IsChecked==true;
                 if(next.Reminders){
                     DateTime at;
                     if(!DateTime.TryParseExact(time.Text.Trim(),"HH:mm",CultureInfo.InvariantCulture,DateTimeStyles.None,out at)){
+                        Tab(false);
                         hint.Text="时间请用 24 小时制，例如 09:06。";hint.Foreground=Paint(amber);
                         time.Focus();time.SelectAll();time.BringIntoView();return;
                     }
@@ -96,7 +99,8 @@ public partial class PortBook {
                 commit(next,start.IsChecked==true);
                 if(Dialog.IsVisible)Dialog.DialogResult=true;
             },green,"White");
-            save.IsEnabled=!unavailable&&tray;
+            save.IsEnabled=!unavailable;
+            if(unavailable)save.ToolTip="无法读取桌面设置，已保留原文件。";
             EditorFooter(bottom,save,Dialog);
         }
     }

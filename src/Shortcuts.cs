@@ -151,7 +151,7 @@ public partial class PortBook {
                 bool active=recent==recentTab;
                 string title=recent?"最近访问":"我的收藏";
                 var tab=Tile(Symbol(recent?"clock":"star",title,active?ink:muted,13),
-                    ()=>{recentTab=recent;draw();},active?"White":"Transparent");
+                    ()=>{recentTab=recent;draw();Appearance.Enter(pane);},active?"White":"Transparent");
                 tab.Padding=Space(12,5,12,5);
                 AutomationProperties.SetName(tab,title);
                 if(active)AutomationProperties.SetItemStatus(tab,"已选中");
@@ -159,7 +159,7 @@ public partial class PortBook {
             }
             var tabs=Box(options,"#EBEEF4",3,10);tabs.HorizontalAlignment=HorizontalAlignment.Left;
             var more=SummaryAction("查看全部  ›",()=>Navigate(recentTab?Recent:Favorites));
-            more.Background=Paint("White");more.Foreground=Paint(green);
+            more.Background=Paint("Surface");more.Foreground=Paint(green);
             Add(pane,Pair(tabs,more));
             var items=recentTab?history:favorites;
             if(shortcuts.Unavailable)Add(pane,T("无法读取本机快捷记录。原文件已保留。",13,amber),12);

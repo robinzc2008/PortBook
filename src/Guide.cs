@@ -127,6 +127,7 @@ public partial class PortBook {
             var next=B(page==2?"完成":"下一步  →",()=>{if(page==2)exit(null);else show(page+1);},green,"White");
             next.MinWidth=104;next.IsDefault=true;Add(bottom,next);
             if(root.IsLoaded)next.Focus();
+            Appearance.Enter(body);
         };
         show(0);
         return root;

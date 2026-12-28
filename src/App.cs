@@ -32,24 +32,27 @@ public partial class PortBook : Window {
     ScrollViewer scroll;
     TextBox search=new TextBox();
     TextBlock status;
-    static Brush Paint(string hex){return (Brush)new BrushConverter().ConvertFromString(hex);}
+    static Brush Paint(string hex){return Appearance.Brush(hex);}
     static Thickness Space(double l=0,double t=0,double r=0,double b=0){return new Thickness(l,t,r,b);}
     static TextBlock T(string text,double size=14,string color=ink,bool bold=false){
         return new TextBlock{Text=text,FontSize=size,Foreground=Paint(color),FontWeight=bold?FontWeights.SemiBold:FontWeights.Normal,TextWrapping=TextWrapping.Wrap,VerticalAlignment=VerticalAlignment.Center};
     }
     static Border Box(UIElement body,string color="White",double pad=18,double radius=12){
-        return new Border{Child=body,Padding=new Thickness(pad),Background=Paint(color),CornerRadius=new CornerRadius(radius)};
+        return new Border{Child=body,Padding=new Thickness(pad),Background=Appearance.Background(color),CornerRadius=new CornerRadius(radius)};
     }
     static StackPanel Row(){return new StackPanel{Orientation=Orientation.Horizontal};}
     static Button B(object title,Action action,string bg="#E7EEF2",string fg=ink){
-        var b=new Button{Content=title,Background=Paint(bg),Foreground=Paint(fg),Margin=Space(0,0,7,0)};
+        var b=new Button{Content=title,Background=Appearance.Background(bg),Foreground=Paint(fg),Margin=Space(0,0,7,0)};
         b.Click+=(s,a)=>{try{action();}catch(Exception ex){MessageBox.Show(ex.Message,"PortBook",MessageBoxButton.OK,MessageBoxImage.Warning);}};
         return b;
     }
     static DockPanel Pair(UIElement a,UIElement b){
         var d=new DockPanel();DockPanel.SetDock(b,Dock.Right);d.Children.Add(b);d.Children.Add(a);return d;
     }
-    static ScrollViewer Scroll(UIElement body){return new ScrollViewer{Content=body,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};}
+    static ScrollViewer Scroll(UIElement body){
+        return new ScrollViewer{Content=body,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,Style=(Style)Application.Current.FindResource("PB.Page")};
+    }
     static void Add(Panel p,FrameworkElement e,double gap=0){if(gap!=0)e.Margin=Space(0,gap);p.Children.Add(e);}
     static string Show(string val,string empty="待补充"){return String.IsNullOrWhiteSpace(val)?empty:val;}
     static string Mark(Entry e){return e.Account?"ID":e.Api?"API":e.Server?"SSH":"TLS";}
@@ -184,7 +187,7 @@ public partial class PortBook : Window {
         dateTimer.Tick+=(s,a)=>checkDate();
         Loaded+=(s,a)=>dateTimer.Start();
         Closed+=(s,a)=>dateTimer.Stop();
-        Activated+=(s,a)=>checkDate();
+        Activated+=(s,a)=>{Appearance.FollowSystem();checkDate();};
         Refresh();
         if(shortcuts.Unavailable)status.Text=ShortcutError;
         if(organization.Unavailable)status.Text="无法读取本机分组设置，原文件已保留，资产仍可使用。";

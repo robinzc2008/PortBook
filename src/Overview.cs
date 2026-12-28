@@ -15,6 +15,10 @@ public partial class PortBook {
     static FrameworkElement OverviewIcon(string name,string color,double size){
         string shape;
         switch(name){
+            case "sun":shape="M12,7 A5,5 0 1 1 11.99,7 M12,1 V3 M12,21 V23 M1,12 H3 M21,12 H23 M4,4 L6,6 M18,18 L20,20 M4,20 L6,18 M18,6 L20,4";break;
+            case "moon":shape="M20,16 A10,10 0 1 1 9,2 Q7,17 20,16 Z";break;
+            case "auto":shape="M12,2 A10,10 0 1 1 11.99,2 M12,2 V22 M16,5 V19 M19,8 V16";break;
+            case "palette":shape="M12,2 A10,10 0 0 0 12,22 Q15,22 14,19 Q12,15 17,15 Q22,16 22,11 Q22,3 12,2 Z M7,10 H8 M12,7 H13 M17,10 H18 M7,15 H8";break;
             case "settings":shape="M3,6 H9 M15,6 H21 M3,18 H5 M11,18 H21 M12,3 A3,3 0 1 1 11.99,3 M8,15 A3,3 0 1 1 7.99,15";break;
             case "bell":shape="M3,17 H21 L19,14 V10 Q19,3 12,3 Q5,3 5,10 V14 Z M10,20 Q12,23 14,20";break;
             case "folder":shape="M2,7 Q2,4 5,4 H9 L12,7 H19 Q22,7 22,10 V17 Q22,20 19,20 H5 Q2,20 2,17 Z M2,10 H22";break;
@@ -78,7 +82,7 @@ public partial class PortBook {
         Add(stack,Pair(head,T(n.ToString(),27,total?"White":n==0?ink:color,true)),1);
         Add(stack,Line(note,12,total?"#ECF5FF":muted),9);
         var tile=Tile(stack,open,"White",14);tile.ToolTip="查看"+title;
-        if(total)tile.Background=new LinearGradientBrush(((SolidColorBrush)Paint("#1664D8")).Color,((SolidColorBrush)Paint("#3886F7")).Color,25);
+        if(total)tile.Background=Appearance.Gradient();
         return tile;
     }
     static FrameworkElement TwoColumns(UIElement main,UIElement side){

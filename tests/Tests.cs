@@ -223,6 +223,7 @@ internal static class Tests {
             var app=new Application();
             using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("Theme.xaml"))
                 app.Resources=(ResourceDictionary)XamlReader.Load(stream);
+            Appearance.Apply(new DesktopOptions());
             if(args.Length==1&&args[0]=="--tray-smoke"){
                 app.ShutdownMode=ShutdownMode.OnExplicitShutdown;
                 string temp=Path.Combine(folder,"locked.dat");
@@ -253,6 +254,8 @@ internal static class Tests {
             PortBook.ShortcutTests(folder,Check);
             PortBook.OrganizationTests(folder,Check);
             PortBook.DesktopTests(folder,Check);
+            PortBook.AppearanceTests(folder,Check);
+            PortBook.LiveThemeTests(folder,Check);
             PortBook.InterfaceTests(folder,Check);
             RestorePlanTests(folder);
             var first=new Entry{Id=Guid.NewGuid().ToString("N"),Name="开发环境",Kind="服务器",User="demo",Port="2222",Host="alpha.example.com",DockerEnabled=true,Exclude="redis",Portal="https://example.com",TailName="studio",NoDue=true};
@@ -535,6 +538,8 @@ public partial class PortBook {
         var frame=new Border{Child=settings.Root,Background=Paint(pale)};
         frame.SetValue(System.Windows.Documents.TextElement.FontFamilyProperty,host.FontFamily);
         Tests.Render(frame,Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"desktop.png"),588,640);
+        settings.Tab(false);
+        Tests.Render(frame,Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"desktop-reminders.png"),588,640);
         Tests.Render(frame,Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"desktop-small.png"),430,390);
         check(settings.save.ActualHeight>0&&settings.save.TranslatePoint(new Point(0,settings.save.ActualHeight),frame).Y<=390,"actions stay visible");
         var disabled=new DesktopPanel(host,store.Current,false,false,false,true,()=>{},(o,b)=>{});
@@ -569,6 +574,97 @@ public partial class PortBook {
         var bad=new DesktopStore(path);
         bool refused=false;try{bad.Store(off);}catch(InvalidDataException){refused=true;}
         check(refused&&bad.Unavailable&&File.ReadAllBytes(path+".desktop").SequenceEqual(raw),"corrupt preferences preserved");
+    }
+    internal static void LiveThemeTests(string folder,Action<bool,string> check){
+        var shutdown=Application.Current.ShutdownMode;
+        Application.Current.ShutdownMode=ShutdownMode.OnExplicitShutdown;
+        var data=new Book(Path.Combine(folder,"live-theme.dat"));data.Load();
+        var e=new Entry{Id="srv",Kind="服务器",Name="开发环境",Host="app.example.org",User="demo",Port="22",NoDue=true};
+        data.Items.Add(e);
+        var app=new PortBook(data){Left=-27000,Top=-27000,ShowActivated=false,ShowInTaskbar=false,
+            WindowStartupLocation=WindowStartupLocation.Manual};
+        try{
+            app.RememberGuide();app.Show();app.Navigate(0);app.search.Text="开发";app.UpdateLayout();
+            var field=(Border)app.search.Template.FindName("Field",app.search);
+            var next=new DesktopPanel(app,new DesktopOptions(),true,false,true,false,()=>{},(o,b)=>{});
+            next.Dialog.ShowActivated=false;next.Dialog.Show();next.Dialog.UpdateLayout();
+            Action<string> choose=label=>Tests.Find<Button>(next.Root).Single(b=>
+                System.Windows.Automation.AutomationProperties.GetName(b)==label||Equals(b.Content,label))
+                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            choose("深色");choose("玫瑰");app.UpdateLayout();next.Dialog.UpdateLayout();
+            check(((SolidColorBrush)field.Background).Color==Appearance.Brush("Field").Color&&
+                ((SolidColorBrush)app.search.Foreground).Color==Appearance.Brush("Text").Color,"existing search field and text update on live theme change");
+            check(app.search.Text=="开发"&&app.chosen==e.Id,"theme preview keeps search and selection");
+            next.Dialog.Close();
+            Appearance.Apply(0,0,false);app.UpdateLayout();
+            check(((SolidColorBrush)field.Background).Color==Appearance.Brush("Field").Color,"revert visible controls");
+        }finally{
+            app.Close();Appearance.Apply(0,0,false);Application.Current.ShutdownMode=shutdown;
+        }
+    }
+    internal static void AppearanceTests(string folder,Action<bool,string> check){
+        var path=Path.Combine(folder,"appearance.dat");
+        var data=new Book(path);data.Load();
+        File.WriteAllBytes(path+".desktop",Book.Seal("{\"Days\":14,\"KeepInTray\":true,\"Minutes\":546,\"Dates\":[]}"));
+        var store=new DesktopStore(path);
+        var original=store.Current;
+        check(original.Mode==0&&original.Hue==0&&!original.ReduceMotion&&original.KeepInTray&&original.Days==14,"upgrade previous desktop settings");
+        var app=new PortBook(data);
+        var panel=new DesktopPanel(app,original,true,false,true,false,()=>{},(o,b)=>store.Store(o));
+        var oldCanvas=app.Background;
+        Action<string> choose=label=>Tests.Find<Button>(panel.Root).Single(b=>
+            System.Windows.Automation.AutomationProperties.GetName(b)==label||Equals(b.Content,label))
+            .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var originalColor=((SolidColorBrush)oldCanvas).Color;
+        panel.Dialog.Content=null;
+        var frame=new Border{Child=panel.Root,Background=Paint(pale)};
+        frame.SetValue(System.Windows.Documents.TextElement.FontFamilyProperty,app.FontFamily);
+        Action<string> render=name=>Tests.Render(frame,Path.Combine(AppDomain.CurrentDomain.BaseDirectory,name+".png"),588,640);
+        render("appearance");
+        choose("深色");choose("紫罗兰");panel.reduce.IsChecked=true;
+        check(Appearance.Dark&&Appearance.Hue==2&&!Appearance.CanAnimate&&
+            originalColor!=((SolidColorBrush)oldCanvas).Color,"live preview updates existing controls");
+        check(store.Current.Mode==0&&store.Current.Hue==0,"preview does not persist");
+        render("appearance-dark");
+        Tests.Render(frame,Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"appearance-small.png"),420,420);
+        choose("启动与提醒");render("reminders-dark");choose("外观");
+        choose("保存设置");
+        var saved=new DesktopStore(path).Current;
+        check(saved.Mode==1&&saved.Hue==2&&saved.ReduceMotion&&saved.KeepInTray&&saved.Days==14&&saved.Minutes==546,"appearance survives restart with prior preferences");
+        choose("跟随系统");check(Appearance.Mode==2&&Appearance.Dark==Appearance.SystemDark(),"system appearance");
+        choose("恢复默认外观");
+        check(!Appearance.Dark&&Appearance.Hue==0&&!Appearance.Reduced,"defaults");
+        Appearance.Apply(saved);
+        check(Appearance.Dark&&Appearance.Hue==2,"restore stored theme");
+        for(int mode=0;mode<2;mode++){
+            for(int hue=0;hue<Appearance.Names.Length;hue++){
+                Appearance.Apply(mode,hue,true);
+                Func<string,double> luminance=key=>{
+                    var c=Appearance.Brush(key).Color;
+                    return 0.2126*c.ScR+0.7152*c.ScG+0.0722*c.ScB;
+                };
+                Func<string,string,double> contrast=(one,two)=>
+                    (Math.Max(luminance(one),luminance(two))+.05)/(Math.Min(luminance(one),luminance(two))+.05);
+                check(contrast("Fill","White")>=4.5&&contrast("Link","Surface")>=4.5&&contrast("Text","Canvas")>=7&&
+                    contrast("Muted","Surface")>=4.5,"theme contrast "+mode+" "+hue);
+            }
+        }
+        Appearance.Apply(1,1,false);
+        Action<Window,string,int,int> preview=(dialog,name,w,h)=>{
+            var body=(FrameworkElement)dialog.Content;dialog.Content=null;
+            var root=new Border{Child=body,Background=dialog.Background};
+            root.SetValue(System.Windows.Documents.TextElement.FontFamilyProperty,dialog.FontFamily);
+            Tests.Render(root,Path.Combine(AppDomain.CurrentDomain.BaseDirectory,name+".png"),w,h);
+        };
+        preview(app.AccountEditor(null,"测试应用"),"account-dark",520,700);
+        preview(app.AssetEditor(null,false),"editor-dark",580,690);
+        TextBlock hint;StackPanel buttons;
+        var gate=UnlockView(out hint,out buttons);
+        Add(buttons,B("使用 Windows Hello",()=>{},accent,navy));Add(buttons,B("退出",()=>{},"#244457","White"));
+        preview(gate,"unlock-dark",425,298);
+        check(!File.Exists(path),"visual preference changes never create a ledger");
+        Appearance.Apply(99,-1,false);
+        check(Appearance.Mode==0&&Appearance.Hue==0,"unknown theme fallback");
     }
     internal static void OrganizationTests(string folder,Action<bool,string> check){
         var book=new Book(Path.Combine(folder,"organization.dat"));book.Load();
@@ -769,11 +865,22 @@ public partial class PortBook {
         app.organization.Assign(standby,"开发环境","测试");
         app.Refresh();
         Tests.Render(grid,Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"groups.png"),1200,840);
+        Appearance.Apply(1,2,false);
+        Tests.Render(grid,Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"overview-dark.png"),1200,840);
+        Appearance.Apply(0,1,false);
+        Tests.Render(grid,Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"overview-jade.png"),1200,840);
+        Appearance.Apply(0,0,false);
         Tests.Render(grid,Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"groups-small.png"),940,605);
         click("最近访问");
         check(app.recentTab&&Tests.Find<Button>(app.view).Any(x=>Equals(x.ToolTip,"查看详情 · 图片存储")),"shelf toggle");
         app.Navigate(Favorites);
         Tests.Render(grid,Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"star-detail.png"),1050,725);
+        Appearance.Apply(1,3,false);
+        var themed=new PortBook(book);themed.Navigate(Favorites);
+        var detailRoot=(Grid)themed.Content;themed.Content=null;detailRoot.Background=themed.Background;
+        detailRoot.SetValue(System.Windows.Documents.TextElement.FontFamilyProperty,themed.FontFamily);
+        Tests.Render(detailRoot,Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"detail-dark.png"),1050,725);
+        Appearance.Apply(0,0,false);
         app.Navigate(Home);
         click("年化");
         check(has("1,296.00")&&has("60.00"),"annual switch");

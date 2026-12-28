@@ -48,6 +48,7 @@ public partial class PortBook {
             if(!app.Dispatcher.HasShutdownStarted)app.Dispatcher.BeginInvoke(new Action(()=>{if(!exiting)action();}));
         }
         internal void Start(bool background){
+            Appearance.Apply(store.Current);
             parked=background;
             app.SessionEnding+=(s,a)=>exiting=true;
             try{
@@ -83,6 +84,7 @@ public partial class PortBook {
             }
             opening=true;
             try{
+                Appearance.FollowSystem();
                 if(!Unlock()){
                     if(!parked)ExitAfterGate();
                     return;
@@ -153,6 +155,7 @@ public partial class PortBook {
             Tick();
         }
         void Tick(){
+            Appearance.FollowSystem();
             if(icon==null||paused||exiting||store.Unavailable)return;
             try{store.Notify(DateTime.Now,note=>Balloon(note,false));}
             catch(Exception){if(window!=null)window.status.Text="无法发送或记录提醒，请检查系统通知与目录权限。";}
@@ -173,7 +176,7 @@ public partial class PortBook {
             catch(Exception){startupOK=false;}
             var panel=new DesktopPanel(window,store.Current,icon!=null,original==command,startupOK,store.Unavailable,
                 ()=>Balloon("测试成功。正式提醒只显示到期数量。",true),(options,startup)=>{
-                    string updated=startupOK?(startup?command:null):original;
+                    string updated=startupOK&&icon!=null?(startup?command:null):original;
                     options.LastSent=store.Current.LastSent;
                     options.Snapshot(window.book);
                     StartupOption.Change(original,updated);
@@ -184,11 +187,12 @@ public partial class PortBook {
                     }
                     paused=false;
                 });
-            if(panel.Dialog.ShowDialog()==true){
-                window.Refresh();
-                window.status.Text="已保存桌面设置。";
-                Tick();
-            }
+            try{
+                if(panel.Dialog.ShowDialog()==true){
+                    window.status.Text="已保存设置。";
+                    Tick();
+                }
+            }finally{Appearance.Apply(store.Current);}
         }
         void DisposeTray(){
             if(icon!=null){icon.Visible=false;icon.Dispose();icon=null;}

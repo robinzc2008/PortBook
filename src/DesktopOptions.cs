@@ -7,6 +7,8 @@ using Microsoft.Win32;
 
 internal sealed class DesktopOptions {
     public bool KeepInTray,Reminders;
+    public int Mode,Hue;
+    public bool ReduceMotion;
     public int Days=7,Minutes=540;
     public string LastSent="";
     public string[] Dates=new string[0];

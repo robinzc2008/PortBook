@@ -76,7 +76,7 @@ public partial class PortBook {
                 else ApplyLabels(groupFilter,ToggleLabel(tagFilter,name));
             },group?"#E7E9F8":"White",group?purple:muted);
             if(group?SameLabel(groupFilter,name):tagFilter.Any(t=>SameLabel(t,name))){
-                b.Background=Paint(green);b.Foreground=Paint("White");
+                b.Background=Paint("Fill");b.Foreground=Paint("White");
             }
             b.FontSize=12;b.Padding=Space(9,6,9,6);b.Margin=Space(0,0,6,4);
             b.ToolTip="在当前目录筛选或取消此"+(group?"分组":"标签");Add(line,b);
@@ -98,7 +98,7 @@ public partial class PortBook {
         HidePassword();
         var dialog=new Window{Title=title+" · PortBook",Width=Math.Min(565,SystemParameters.WorkArea.Width),
             Height=Math.Min(565,SystemParameters.WorkArea.Height),WindowStartupLocation=WindowStartupLocation.CenterOwner,
-            Background=Paint("White"),FontFamily=FontFamily,ShowInTaskbar=false,UseLayoutRounding=true,
+            Background=Paint("Surface"),FontFamily=FontFamily,ShowInTaskbar=false,UseLayoutRounding=true,
             MinWidth=Math.Min(410,SystemParameters.WorkArea.Width),MinHeight=Math.Min(300,SystemParameters.WorkArea.Height)};
         if(IsVisible)dialog.Owner=this;
         var frame=new DockPanel{Margin=Space(24,20,24,17)};

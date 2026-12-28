@@ -45,6 +45,7 @@ public partial class PortBook {
         navigating=true;
         try{search.Clear();}finally{navigating=false;}
         cards.ScrollToTop();Refresh();RevealSelection();
+        Appearance.Enter(view);
     }
     void OpenRelated(Entry server,int category){
         int previous=filter;

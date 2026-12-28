@@ -26,7 +26,7 @@ public partial class PortBook {
         return bar;
     }
     ContextMenu BuildQuickMenu(){
-        var menu=new ContextMenu{FontFamily=FontFamily,FontSize=14,Background=Paint("White"),MinWidth=225,
+        var menu=new ContextMenu{FontFamily=FontFamily,FontSize=14,Background=Paint("Surface"),MinWidth=225,
             PlacementTarget=quickMenu,Placement=PlacementMode.Bottom,VerticalOffset=5};
         Action<string,string,Action> add=(icon,label,action)=>{
             var item=new MenuItem{Header=label,Icon=OverviewIcon(icon,green,15),Padding=Space(9,7,9,7)};
