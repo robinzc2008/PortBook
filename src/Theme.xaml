@@ -14,7 +14,7 @@
       <Border x:Name="Ring" IsHitTestVisible="False" CornerRadius="9" BorderThickness="2" />
     </Grid>
     <ControlTemplate.Triggers>
-      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Tint" Property="Background" Value="#1736BDA6"/><Setter TargetName="Tint" Property="BorderThickness" Value="1"/><Setter TargetName="Tint" Property="BorderBrush" Value="#7038BBA7"/></Trigger>
+      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Tint" Property="Background" Value="#160073F5"/><Setter TargetName="Tint" Property="BorderThickness" Value="1"/><Setter TargetName="Tint" Property="BorderBrush" Value="#4D0073F5"/></Trigger>
       <Trigger Property="IsPressed" Value="True"><Setter TargetName="Tint" Property="Background" Value="#3411364E"/></Trigger>
       <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Ring" Property="BorderBrush" Value="#37ACD2"/></Trigger>
       <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.5"/></Trigger>

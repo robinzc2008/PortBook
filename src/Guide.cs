@@ -105,12 +105,12 @@ public partial class PortBook {
                 }
                 tip="数据保存在当前 Windows 用户下。离开电脑前，点击侧栏的「锁定并退出」。";
             }else if(page==1){
-                title.Text="查找资产，跟进到期提醒";
+                title.Text="搜索、收藏和快捷操作";
                 subtitle.Text="在首页按 Ctrl + F 搜索全部可见资产。在分类里搜索时，只查当前目录。";
                 Add(body,GuideChoice("search","用空格组合关键词","试试「开发 demo」同时查名称和账号。按 Esc 清空。","试试搜索",
                     ()=>exit(()=>{Navigate(0);FindRecords();})),10);
-                Add(body,GuideChoice("clock","看看哪些资产需要处理","查看到期提醒和待核验的主机。续费后记得更新日期。","待处理",
-                    ()=>exit(()=>Navigate(4))),10);
+                Add(body,GuideChoice("star","把常用资产放到首页","点详情页星标或按 Ctrl + D 收藏。Ctrl + K 打开快捷操作。","我的收藏",
+                    ()=>exit(()=>Navigate(Favorites))),10);
                 tip="要同步容器？在服务器详情中打开「配置服务与连接」，启用 Docker 后再点击「同步 Docker」。";
             }else{
                 title.Text="换电脑时，先授权再恢复";

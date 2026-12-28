@@ -83,6 +83,7 @@ public partial class PortBook {
         var label=T((filter==3?"AI 与 API":filters[filter])+"  ·  "+count+" 条",12,muted,true);
         if(HasCriteria)Add(summary,Pair(label,SummaryAction("清除筛选",()=>Navigate(filter))));
         else Add(summary,label);
+        if(filter==Recent&&shortcuts.HasHistory)Add(summary,SummaryAction("清空最近访问",ClearRecent),8);
         if(sourceId!=null){
             var server=book.Items.FirstOrDefault(x=>x.Server&&x.Id==sourceId);
             if(server!=null){
@@ -103,9 +104,10 @@ public partial class PortBook {
     }
     List<Entry> BuildCatalog(){
         var words=search.Text.Split((char[])null,StringSplitOptions.RemoveEmptyEntries);
-        var scope=book.VisibleItems.Where(x=>Matches(x,filter)&&(sourceId==null||x.SourceId==sourceId)
+        var entries=ShortcutView?shortcuts.Resolve(book,filter==Favorites):book.VisibleItems.Where(x=>Matches(x,filter));
+        var scope=entries.Where(x=>(sourceId==null||x.SourceId==sourceId)
             &&words.All(w=>MatchesSearch(x,w))).ToList();
-        if(filter!=5){
+        if(filter!=5&&!ShortcutView){
             var parts=filter==Accounts?new[]{Slice.All,Slice.Saved,Slice.Missing}:new[]{Slice.Soon,Slice.Expired,Slice.Unknown};
             var totals=new System.Windows.Controls.Primitives.UniformGrid{Columns=3};
             foreach(var part in parts){

@@ -230,6 +230,7 @@ internal static class Tests {
             AccessTests(book,folder);
             PortBook.CatalogTests(folder,Check);
             PortBook.OverviewTests(folder,Check);
+            PortBook.ShortcutTests(folder,Check);
             PortBook.InterfaceTests(folder,Check);
             RestorePlanTests(folder);
             var first=new Entry{Id=Guid.NewGuid().ToString("N"),Name="开发环境",Kind="服务器",User="demo",Port="2222",Host="alpha.example.com",DockerEnabled=true,Exclude="redis",Portal="https://example.com",TailName="studio",NoDue=true};
@@ -448,6 +449,66 @@ public partial class PortBook {
         app.Navigate(5);
         check(app.chosen==archived.Id&&app.list.Children.Count==1,"archive separate");
     }
+    internal static void ShortcutTests(string folder,Action<bool,string> check){
+        var book=new Book(Path.Combine(folder,"shortcuts.dat"));book.Load();
+        var server=new Entry{Id="example-server",Kind="服务器",Name="研发环境",Host="example.org",User="demo",Port="22",NoDue=true,DockerEnabled=true};
+        var account=new Entry{Id="example-account",Kind="账号密码",Name="应用控制台",NoDue=true,Host="https://example.org/"};
+        var cert=new Entry{Id="example-cert",Kind="证书",Name="站点证书",Host="example.org"};
+        var api=new Entry{Id="example-api",Kind="API",Name="接口",NoDue=true};
+        foreach(var e in new[]{server,account,cert,api})book.Put(e);
+        book.ShowCertificates(true);
+        var ledger=File.ReadAllBytes(book.PathName);
+        var app=new PortBook(book);
+        app.Navigate(0);app.search.Text="研发";app.Refresh();app.search.Clear();app.SelectResult(1);
+        check(!app.shortcuts.HasHistory,"implicit catalog selections never recorded");
+        Action<Button> click=b=>b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        click(app.list.Children.OfType<Button>().Single(b=>Equals(b.Tag,server.Id)));
+        check(app.shortcuts.Resolve(book,false).Single()==server,"catalog click records asset");
+        click(Tests.Find<Button>(app.view).Single(b=>Equals(b.ToolTip,"加入收藏   Ctrl + D")));
+        check(app.shortcuts.Starred(server.Id),"star button");
+        var tools=app.BuildQuickMenu().Items.OfType<MenuItem>().Select(m=>(string)m.Header).ToList();
+        check(tools.Contains("取消收藏")&&tools.Contains("同步 Docker")&&tools.Contains("添加账号"),"contextual actions");
+        app.OpenEntry(account);app.OpenEntry(cert);app.OpenEntry(account);
+        check(app.shortcuts.Resolve(book,false).SequenceEqual(new[]{account,cert,server}),"most recent first without duplicate");
+        app.StarEntry(account);app.StarEntry(cert);
+        var restart=new PortBook(book);
+        check(restart.shortcuts.Resolve(book,true).SequenceEqual(new[]{cert,account,server})&&
+            restart.shortcuts.Resolve(book,false).First()==account,"local preferences survive restart");
+        restart.Navigate(Favorites);
+        check(restart.list.Children.Count==3&&restart.chosen==cert.Id,"favorites directory");
+        restart.search.Text="应用";
+        check(restart.chosen==account.Id&&restart.list.Children.Count==1,"favorites search");
+        restart.StarEntry(account);
+        check(restart.chosen==null&&restart.shortcuts.Resolve(book,false).Contains(account),"unstar preserves history");
+        book.ShowCertificates(false);server.Archived=true;restart.Navigate(Home);
+        check(!restart.shortcuts.Resolve(book,true).Any()&&restart.shortcuts.Resolve(book,false).Single()==account,"hidden and archived excluded");
+        restart.OpenEntry(server);restart.OpenEntry(cert);
+        check(restart.filter==Home,"stale shortcut cannot open hidden asset");
+        server.Archived=false;book.ShowCertificates(true);server.Name="已重命名";
+        check(restart.shortcuts.Resolve(book,true).Last().Name==server.Name,"rename follows ID");
+        restart.Navigate(Recent);
+        check(restart.chosen==account.Id&&restart.list.Children.Count==3,"recent directory after visibility restored");
+        check(Equals(restart.QuickAction(account).ToolTip,"打开网站")&&Equals(restart.QuickAction(cert).ToolTip,"检查网站 HTTPS"),"quick targets");
+        var invalid=account.Copy();invalid.Host="file:///example";
+        check(Equals(restart.QuickAction(invalid).ToolTip,"查看详情")&&Equals(restart.QuickAction(api).ToolTip,"查看详情"),"no unsafe URL or credential copy");
+        var held=server.Copy();held.Hold=true;held.Key="unused";held.Hosts="unused";
+        check(Equals(restart.QuickAction(held).ToolTip,"查看详情"),"no SSH shortcut on hold");
+        click(restart.QuickAction(api));
+        check(restart.filter==3&&restart.chosen==api.Id&&restart.shortcuts.Resolve(book,false).First()==api,"safe action opens right record");
+        for(int i=0;i<14;i++){
+            var item=new Entry{Id="new-"+i,Name="sample",Kind="API"};book.Items.Add(item);restart.Visit(item);
+        }
+        var history=restart.shortcuts.Resolve(book,false);
+        check(history.Count==12&&history.First().Id=="new-13"&&history.Last().Id=="new-2","bounded history");
+        check(restart.shortcuts.Clear()&&!new LocalShortcuts(book.PathName).HasHistory&&restart.shortcuts.Starred(server.Id),"clear history only");
+        check(ledger.SequenceEqual(File.ReadAllBytes(book.PathName)),"shortcuts never write ledger");
+        var file=book.PathName+".shortcuts";
+        var bytes=File.ReadAllBytes(file);
+        check(!Encoding.UTF8.GetString(bytes).Contains(server.Id)&&!Book.Open(bytes).Contains(server.Host),"preferences store only protected IDs");
+        File.WriteAllBytes(file,new byte[]{1,2,3});
+        var broken=new PortBook(book);
+        check(broken.shortcuts.Unavailable&&!broken.shortcuts.Toggle(server.Id)&&File.ReadAllBytes(file).Length==3,"bad preferences retained");
+    }
     internal static void OverviewTests(string folder,Action<bool,string> check){
         var book=new Book(Path.Combine(folder,"overview.dat"));book.Load();
         Func<int,string> day=n=>DateTime.Today.AddDays(n).ToString("yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture);
@@ -484,6 +545,15 @@ public partial class PortBook {
         var grid=(Grid)app.Content;app.Content=null;grid.Background=app.Background;
         grid.SetValue(System.Windows.Documents.TextElement.FontFamilyProperty,app.FontFamily);
         Tests.Render(grid,Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"overview.png"),1170,780);
+        account.Host="https://example.org/";
+        app.StarEntry(cert);app.StarEntry(account);app.StarEntry(front);
+        app.Visit(storage);app.Visit(account);app.Refresh();
+        Tests.Render(grid,Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"favorites.png"),1200,830);
+        click("最近访问");
+        check(app.recentTab&&Tests.Find<Button>(app.view).Any(x=>Equals(x.ToolTip,"查看详情 · 图片存储")),"shelf toggle");
+        app.Navigate(Favorites);
+        Tests.Render(grid,Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"star-detail.png"),1050,725);
+        app.Navigate(Home);
         click("年化");
         check(has("1,296.00")&&has("60.00"),"annual switch");
         click("查看明细及未计入原因");

@@ -61,7 +61,10 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--staged", action="store_true", help="read exact Git index blobs")
     parser.add_argument("--binary", action="store_true", help="also inspect dist/PortBook.exe")
+    parser.add_argument("--preview", action="store_true", help="inspect the separate preview build with --binary")
     args = parser.parse_args()
+    if args.preview and not args.binary:
+        parser.error("--preview requires --binary")
     blocked = False
     count = 0
     for name, read in inputs(args.staged):
@@ -78,7 +81,8 @@ def main():
             print("BLOCK", name, sorted(flags))
             blocked = True
     if args.binary:
-        binary = (ROOT / "dist" / "PortBook.exe").read_bytes()
+        output = ROOT / "dist" / ("preview" if args.preview else "")
+        binary = (output / "PortBook.exe").read_bytes()
         for text in (binary.decode("latin1"), binary.decode("utf-16-le", "ignore"),
                      binary[1:].decode("utf-16-le", "ignore")):
             flags = set(issues(text))
