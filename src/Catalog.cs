@@ -41,7 +41,7 @@ public partial class PortBook {
         filter=category;chosen=id;sourceId=source;slice=condition;
         navigating=true;
         try{search.Clear();}finally{navigating=false;}
-        cards.ScrollToTop();Refresh();
+        cards.ScrollToTop();Refresh();RevealSelection();
     }
     void OpenRelated(Entry server,int category){
         int previous=filter;
@@ -57,12 +57,12 @@ public partial class PortBook {
             filter=previous;chosen=server.Id;sourceId=null;slice=part;
             navigating=true;
             try{search.Text=words;}finally{navigating=false;}
-            cards.ScrollToTop();Refresh();
+            cards.ScrollToTop();Refresh();RevealSelection();
         };
     }
     void SelectSlice(Slice next){
         slice=next==slice?Slice.All:next;
-        cards.ScrollToTop();Refresh();
+        cards.ScrollToTop();Refresh();RevealSelection();
     }
     void RelatedRecords(Entry server){
         var linked=book.VisibleItems.Where(e=>!e.Archived&&e.SourceId==server.Id).ToList();

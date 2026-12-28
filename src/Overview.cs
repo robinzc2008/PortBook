@@ -15,6 +15,12 @@ public partial class PortBook {
     static FrameworkElement OverviewIcon(string name,string color,double size){
         string shape;
         switch(name){
+            case "layers":shape="M2,7 L12,2 L22,7 L12,12 Z M2,12 L12,17 L22,12 M2,17 L12,22 L22,17";break;
+            case "shield":shape="M12,2 L21,5 V11 Q21,18 12,22 Q3,18 3,11 V5 Z M8,12 L11,15 L16,9";break;
+            case "code":shape="M7,6 L2,12 L7,18 M17,6 L22,12 L17,18 M14,3 L10,21";break;
+            case "archive":shape="M2,3 H22 V8 H2 Z M4,8 V21 H20 V8 M9,12 H15";break;
+            case "laptop":shape="M4,4 H20 V16 H4 Z M4,16 L1,20 H23 L20,16 M10,10 H14 M12,8 V12";break;
+            case "lock":shape="M4,10 H20 V22 H4 Z M7,10 V7 A5,5 0 0 1 17,7 V10 M12,15 V17";break;
             case "grid":shape="M2,2 H9 V9 H2 Z M15,2 H22 V9 H15 Z M2,15 H9 V22 H2 Z M15,15 H22 V22 H15 Z";break;
             case "server":shape="M2,3 H22 V10 H2 Z M2,14 H22 V21 H2 Z M6,6.5 H7 M6,17.5 H7";break;
             case "clock":shape="M12,2 A10,10 0 1 1 11.99,2 M12,6 V12 L16,14";break;
@@ -50,10 +56,12 @@ public partial class PortBook {
     }
     static FrameworkElement Metric(string title,int n,string note,string icon,string color,string tint,Action open){
         var stack=new StackPanel();
-        Add(stack,Pair(T(title,13,muted,true),Box(OverviewIcon(icon,color,17),tint,7,9)));
-        Add(stack,Pair(T(n.ToString(),29,n==0?ink:color,true),T("→",18,muted)),2);
-        Add(stack,Line(note,12,muted),4);
+        bool total=icon=="grid";
+        Add(stack,Pair(T(title,14,total?"White":ink,true),Box(OverviewIcon(icon,total?"#A2F6D9":color,17),total?"#337F83":tint,7,9)));
+        Add(stack,Pair(T(n.ToString(),31,total?"White":n==0?ink:color,true),T("↗",16,total?"#C3FFF1":muted)),1);
+        Add(stack,Line(note,12,total?"#D5FFF0":muted),3);
         var tile=Tile(stack,open,"White",15);tile.ToolTip="查看"+title;
+        if(total)tile.Background=new LinearGradientBrush(((SolidColorBrush)Paint("#103B51")).Color,((SolidColorBrush)Paint("#087565")).Color,30);
         return tile;
     }
     static FrameworkElement TwoColumns(UIElement main,UIElement side){
@@ -81,7 +89,8 @@ public partial class PortBook {
         var searchBox=Row();Add(searchBox,OverviewIcon("search",muted,14));
         var text=T("搜索资产   Ctrl + F",13,muted);text.Margin=Space(9);Add(searchBox,text);
         var find=Tile(searchBox,FindRecords,"White",10);find.Margin=Space(0,0,10);Add(actions,find);
-        Add(actions,B("＋ 新增资产",()=>Edit(null),green,"White"));
+        var create=B("＋ 新增资产",NewRecord,green,"White");create.ToolTip="新增记录  Ctrl + N";create.Margin=Space();
+        Add(actions,create);
         Add(view,Pair(head,actions),3);
         if(active.Count==0){
             if(book.Items.Count==0){Welcome();return;}
@@ -173,7 +182,19 @@ public partial class PortBook {
             Add(pane,Box(empty,"#F1F6F8",17),14);return;
         }
         var items=rows.Skip(offset).Take(page).ToList();
-        Add(pane,T("共 "+rows.Count+" 条   ·   按本机日期排序",12,muted),8);
+        var near=rows.Count(e=>e.Days<=7);
+        var nextMonth=rows.Count(e=>e.Days>7&&e.Days<=30);
+        var laterCount=rows.Count-near-nextMonth;
+        var distribution=new Grid{Height=6};
+        int index=0;
+        foreach(var bucket in new[]{new{N=near,Color=coral,Label="今天至第 7 天"},new{N=nextMonth,Color="#ECA24F",Label="第 8 至 30 天"},new{N=laterCount,Color=green,Label="30 天以后"}}){
+            if(bucket.N==0)continue;
+            distribution.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(bucket.N,GridUnitType.Star)});
+            var bar=new Border{Background=Paint(bucket.Color),CornerRadius=new CornerRadius(3),Margin=Space(index==0?0:3)};
+            bar.ToolTip=bucket.Label+" · "+bucket.N+" 条";Grid.SetColumn(bar,index++);Add(distribution,bar);
+        }
+        Add(pane,Pair(T("7 天内到期 "+near+" 条",12,near>0?coral:muted,true),T("共 "+rows.Count+" 条",12,muted)),12);
+        Add(pane,distribution,7);
         for(int i=0;i<items.Count;i++){
             var e=items[i];
             string tone=e.Days<=7?coral:e.Days<=30?amber:green;
@@ -182,10 +203,10 @@ public partial class PortBook {
             Add(date,T(e.Due.Substring(5).Replace("-","/"),15,ink,true));
             Add(date,T(e.Due.Substring(0,4),11,muted),1);
             Add(line,date);
-            var rail=new Grid{Width=22,Height=60,Margin=Space(0,0,10)};
-            var track=new Border{Background=Paint("#D8E6EB"),Width=2,Margin=Space(0,i==0?30:0,0,i==items.Count-1?30:0)};
+            var rail=new Grid{Width=22,Height=56,Margin=Space(0,0,10)};
+            var track=new Border{Background=Paint("#D8E6EB"),Width=2,Margin=Space(0,i==0?28:0,0,i==items.Count-1?28:0)};
             rail.Children.Add(track);
-            rail.Children.Add(new System.Windows.Shapes.Ellipse{Height=11,Width=11,Fill=Paint(tone),Stroke=Paint("White"),StrokeThickness=1.5});
+            rail.Children.Add(new System.Windows.Shapes.Ellipse{Height=11,Width=11,Fill=Paint(e.Days>7&&e.Days<=30?"#ECA24F":tone),Stroke=Paint("White"),StrokeThickness=1.5});
             Add(line,rail);
             var badge=Box(T(e.TimeLabel,12,tone,true),e.Days<=7?"#FDEDE9":e.Days<=30?"#FFF2E4":"#E5F4F0",7,7);
             badge.VerticalAlignment=VerticalAlignment.Center;DockPanel.SetDock(badge,Dock.Right);Add(line,badge);
@@ -235,7 +256,20 @@ public partial class PortBook {
         var header=new StackPanel();
         Add(header,T("在这台电脑上开始",23,ink,true));
         Add(header,T("添加资产后，在这里查看到期时间、待处理事项和服务器费用。",14,muted),8);
-        Add(view,Box(header,"#E0F4EF",23),20);
+        var picture=new Grid{Width=162,Height=92,Margin=Space(16,0,4,0)};
+        var paths=new[]{
+            new[]{"M1,47 L79,11 L159,47 L80,88 Z","#B1E5D7"},
+            new[]{"M1,36 L79,0 L159,36 L80,77 Z","#F8FFFD"},
+            new[]{"M1,36 L80,77 L80,86 L1,45 Z","#39AC95"},
+            new[]{"M80,77 L159,36 L159,45 L80,86 Z","#167666"},
+            new[]{"M30,36 L77,14 L126,36 L78,59 Z","#BFEFE0"},
+            new[]{"M46,31 L79,16 L111,31 L78,47 Z","#174460"},
+            new[]{"M46,31 L78,47 L78,57 L46,41 Z","#098474"},
+            new[]{"M78,47 L111,31 L111,41 L78,57 Z","#19B594"}
+        };
+        foreach(var p in paths)picture.Children.Add(new System.Windows.Shapes.Path{Data=Geometry.Parse(p[0]),Fill=Paint(p[1])});
+        header.VerticalAlignment=VerticalAlignment.Center;
+        Add(view,Box(Pair(header,picture),"#E0F4EF",23),20);
         var create=new StackPanel();
         Add(create,T("第一次使用 PortBook",17,ink,true));
         Add(create,T("先登记服务器，也可以单独保存应用账号。SSH 密钥可稍后设置。",13,muted),9);

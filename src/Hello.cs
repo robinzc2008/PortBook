@@ -27,16 +27,21 @@ internal static class Hello {
 }
 
 public partial class PortBook {
-    static bool Unlock(){
-        var gate=new Window{Title="PortBook  ·  解锁",Width=430,Height=306,ResizeMode=ResizeMode.NoResize,
+    static Window UnlockView(out TextBlock hint,out StackPanel row){
+        var gate=new Window{Title="PortBook  ·  解锁",Width=445,Height=340,ResizeMode=ResizeMode.NoResize,
             WindowStartupLocation=WindowStartupLocation.CenterScreen,Background=Paint(navy),
             FontFamily=new System.Windows.Media.FontFamily("Microsoft YaHei UI")};
         var pane=new StackPanel{Margin=new Thickness(30,25,30,18)};gate.Content=pane;
-        Add(pane,T("◈  PortBook",16,accent,true));
-        Add(pane,T("解锁本机账簿",24,"White",true),18);
-        var hint=T("请在 Windows 安全窗口使用 PIN、指纹或人脸。",13,"#C6DFEB");
+        Add(pane,Pair(Brand(),Box(OverviewIcon("lock",accent,20),"#1D4557",10,11)));
+        Add(pane,T("解锁本机账簿",24,"White",true),20);
+        hint=T("请在 Windows 安全窗口使用 PIN、指纹或人脸。",13,"#C6DFEB");
         hint.MinHeight=54;Add(pane,hint,8);
-        var row=Row();Add(pane,row,14);
+        row=Row();Add(pane,row,14);
+        return gate;
+    }
+    static bool Unlock(){
+        TextBlock hint;StackPanel row;
+        var gate=UnlockView(out hint,out row);
         Button retry=null;bool passed=false;
         Action check=async ()=>{
             if(!retry.IsEnabled)return;

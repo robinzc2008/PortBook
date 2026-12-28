@@ -99,6 +99,7 @@ internal static class Tests {
             AccessTests(book,folder);
             PortBook.CatalogTests(folder,Check);
             PortBook.OverviewTests(folder,Check);
+            PortBook.InterfaceTests(folder,Check);
             var first=new Entry{Id=Guid.NewGuid().ToString("N"),Name="开发环境",Kind="服务器",User="demo",Port="2222",Host="alpha.example.com",DockerEnabled=true,Exclude="redis",Portal="https://example.com",TailName="studio",NoDue=true};
             var other=first.Copy();other.Id=Guid.NewGuid().ToString("N");other.Host="beta.example.org";other.Name="测试环境";other.Exclude=null;
             Book.Endpoint(first);Book.ValidateSettings(first);
@@ -146,6 +147,95 @@ internal static class Tests {
 }
 
 public partial class PortBook {
+    internal static void InterfaceTests(string folder,Action<bool,string> check){
+        var data=new Book(Path.Combine(folder,"interface.dat"));data.Load();
+        var first=new Entry{Kind="服务器",Id="first",Name="开发环境",User="demo",Host="alpha.example.com",Port="22",Provider="示例云",Price="120 元",Cycle="年付",Due="2030-06-30",Role="应用服务"};
+        var last=first.Copy();last.Id="last";last.Name="测试环境";last.Host="beta.example.com";
+        data.Items.AddRange(new[]{first,last});
+        var app=new PortBook(data);
+        app.SelectResult(1);check(app.chosen==null,"home ignores arrow navigation");
+        app.Navigate(1);app.search.Text="环境";
+        app.SelectResult(1);app.SelectResult(1);
+        check(app.chosen==last.Id&&app.search.Text=="环境","keyboard end of results");
+        app.SelectResult(-1);app.SelectResult(-1);check(app.chosen==first.Id,"keyboard start of results");
+        app.search.Text="没有结果";app.SelectResult(1);check(app.chosen==null,"no phantom selection");
+        app.search.Clear();
+        var disclosure=Tests.Find<Expander>(app.view).Single();
+        check(!Tests.Find<Button>(app.view).Single(x=>Equals(x.Content,"打开 SSH")).IsEnabled,"missing key prevents dead action");
+        check(!disclosure.IsExpanded&&Tests.Find<TextBlock>(app.view).Any(t=>t.Text.Contains("请选择")||t.Text.Contains("请在「编辑」")),"key details collapsed but repair hint visible");
+        Action<Window,string,int,int> preview=(window,name,w,h)=>{
+            var root=(FrameworkElement)window.Content;window.Content=null;
+            var frame=new Border{Child=root,Background=window.Background};
+            frame.SetValue(System.Windows.Documents.TextElement.FontFamilyProperty,window.FontFamily);
+            Tests.Render(frame,Path.Combine(AppDomain.CurrentDomain.BaseDirectory,name+".png"),w,h);
+        };
+        var editor=app.AssetEditor(first,true);
+        var date=Tests.Find<Button>(editor).Single(b=>Equals(b.Content,"选日期"));
+        var never=Tests.Find<CheckBox>(editor).Single();
+        check(date.IsEnabled,"date picker available");
+        never.IsChecked=true;check(!date.IsEnabled,"no due disables picker");
+        never.IsChecked=false;check(date.IsEnabled,"picker restored");
+        preview(editor,"renewal",574,540);
+        var linked=new Entry{Id="cert",Kind="证书",SourceId="first",CertDomain="*.example.org",Certd=new CertdReport(),Name="网站证书",Host="demo.example.org"};
+        var locked=app.AssetEditor(linked,false);
+        check(!Tests.Find<Button>(locked).Single(x=>Equals(x.Content,"选日期")).IsEnabled,"linked date remains read-only");
+        var form=app.AssetEditor(null,false);
+        var kind=Tests.Find<ComboBox>(form).First(x=>x.Items.Contains("API"));
+        kind.SelectedItem="API";
+        check(Tests.Find<TextBlock>(form).Any(x=>x.Text.StartsWith("API 基础网址")),"contextual address field");
+        kind.SelectedItem="服务器";
+        check(Tests.Find<TextBlock>(form).Any(x=>x.Text.StartsWith("服务器地址")),"server address field");
+        preview(form,"asset-editor",580,690);
+        var account=app.AccountEditor(null,"示例应用");
+        check(Tests.Find<PasswordBox>(account).Single().SecurePassword.Length==0,"blank password");
+        preview(account,"account-editor",520,698);
+        TextBlock hint;StackPanel row;
+        var gate=UnlockView(out hint,out row);
+        Add(row,B("使用 Windows Hello",()=>{},accent,navy));Add(row,B("退出",()=>{},"#244457","White"));
+        preview(gate,"lock",425,298);
+        preview(app,"detail",1170,780);
+        PopupTests(data,check);
+        check(!File.Exists(data.PathName),"previews do not write records");
+    }
+    static void PopupTests(Book data,Action<bool,string> check){
+        var old=Application.Current.ShutdownMode;
+        Application.Current.ShutdownMode=ShutdownMode.OnExplicitShutdown;
+        var host=new PortBook(data);
+        var dialog=host.AssetEditor(null,false);
+        dialog.ShowInTaskbar=false;dialog.ShowActivated=false;
+        dialog.WindowStartupLocation=WindowStartupLocation.Manual;dialog.Left=-26000;dialog.Top=-26000;
+        dialog.Opacity=0;
+        try{
+            dialog.Show();dialog.UpdateLayout();
+            var combo=Tests.Find<ComboBox>(dialog).First(x=>x.Items.Contains("API"));
+            combo.IsDropDownOpen=true;dialog.UpdateLayout();
+            var menu=(System.Windows.Controls.Primitives.Popup)combo.Template.FindName("PART_Popup",combo);
+            check(menu.IsOpen&&menu.Child!=null,"dropdown opens");
+            check(combo.ItemContainerGenerator.ContainerFromIndex(0)!=null,"dropdown items are rendered");
+            combo.SelectedIndex=1;combo.IsDropDownOpen=false;dialog.UpdateLayout();
+            check((string)combo.SelectedItem=="API"&&!menu.IsOpen,"dropdown closes with selection");
+            var date=Tests.Find<Button>(dialog).Single(b=>Equals(b.Content,"选日期"));
+            var input=Tests.Find<TextBox>((DockPanel)date.Parent).Single();
+            input.Text="2030-06-30";
+            date.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var calendar=PresentationSource.CurrentSources.OfType<System.Windows.Interop.HwndSource>()
+                .SelectMany(x=>Visuals<System.Windows.Controls.Calendar>(x.RootVisual)).First();
+            check(calendar.SelectedDate==new DateTime(2030,6,30),"picker opens at recorded date");
+            calendar.SelectedDate=new DateTime(2032,2,29);
+            Tests.Find<Button>((StackPanel)calendar.Parent).Single(x=>Equals(x.Content,"使用所选日期")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            check(input.Text=="2032-02-29","picker confirms leap date");
+            var submit=Tests.Find<Button>(dialog).Single(x=>Equals(x.Content,"保存记录"));
+            check(submit.ToolTip!=null&&submit.IsEnabled,"editor save command available");
+        }finally{
+            dialog.Close();Application.Current.ShutdownMode=old;
+        }
+    }
+    static IEnumerable<T> Visuals<T>(DependencyObject root) where T:DependencyObject{
+        if(root==null)yield break;
+        if(root is T)yield return (T)root;
+        for(int i=0;i<VisualTreeHelper.GetChildrenCount(root);i++)
+            foreach(var item in Visuals<T>(VisualTreeHelper.GetChild(root,i)))yield return item;
+    }
     internal static void CatalogTests(string folder,Action<bool,string> check){
         var data=new Book(Path.Combine(folder,"catalog.dat"));data.Load();
         Func<int,string> due=n=>DateTime.Today.AddDays(n).ToString("yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture);

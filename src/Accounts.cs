@@ -45,7 +45,7 @@ public partial class PortBook {
     }
     void RenderAccount(Entry e){
         Add(view,T("账号密码    /    "+Show(e.Role,"其他"),12,muted),22);
-        Add(view,Pair(T(e.Name,23,ink,true),B("编辑账号",()=>EditAccount(e))),8);
+        DetailTitle(view,e,B("编辑账号",()=>EditAccount(e),green,"White"));
         Add(view,AccountTags(e),10);
         var panel=new StackPanel();
         if(e.Container!=null){
@@ -62,9 +62,9 @@ public partial class PortBook {
                 var tools=new WrapPanel();
                 var open=B("打开网站 ↗",()=>{HidePassword();Process.Start(new ProcessStartInfo(addr.AbsoluteUri){UseShellExecute=true});},green,"White");
                 open.ToolTip=addr.AbsoluteUri;Add(tools,open);
-                var report=T("",12,muted);
+                var report=T("",12,muted);report.Visibility=Visibility.Collapsed;
                 Button check=null;
-                check=B("检查站点",()=>RunSiteCheck(addr,report,check));
+                check=B("检查站点",()=>{report.Visibility=Visibility.Visible;RunSiteCheck(addr,report,check);});
                 Add(tools,check);Add(panel,tools,8);Add(panel,report,5);
             }
         }else if(e.Container!=null)Info(panel,"外网地址",e.ManualUrl?"已关闭自动填写":"未匹配到反代");
@@ -127,15 +127,19 @@ public partial class PortBook {
     }
     void EditAccount(Entry original,string template=null){
         HidePassword();
+        AccountEditor(original,template).ShowDialog();
+    }
+    Window AccountEditor(Entry original,string template){
         var e=original==null?new Entry{Id=Guid.NewGuid().ToString("N"),Kind="账号密码",Name=template,
             NoDue=true,Role=template==null?"网站 / 应用":"自托管应用"}:original.Copy();
-        var dialog=new Window{Owner=this,Title=original==null?"新增账号":"编辑账号",Width=Math.Min(540,Width),
+        var dialog=new Window{Title=original==null?"新增账号":"编辑账号",Width=Math.Min(540,Width),
             Height=Math.Min(760,SystemParameters.WorkArea.Height),WindowStartupLocation=WindowStartupLocation.CenterOwner,
             Background=Paint(pale),FontFamily=FontFamily,ShowInTaskbar=false};
+        if(IsVisible)dialog.Owner=this;
         var root=new DockPanel{Margin=new Thickness(22)};
         var bottom=Row();bottom.Margin=Space(0,14);DockPanel.SetDock(bottom,Dock.Bottom);root.Children.Add(bottom);
         var form=new StackPanel{Margin=Space(0,0,12,4)};root.Children.Add(Scroll(form));dialog.Content=root;
-        Add(form,T("登录信息",19,ink,true));
+        Add(form,FormSection("应用与网站","layers"));
         Func<string,string,TextBox> field=(caption,value)=>{
             Add(form,T(caption,13,muted),12);
             var input=new TextBox{Text=value??""};Add(form,input,4);return input;
@@ -145,6 +149,7 @@ public partial class PortBook {
         Add(form,T("登录需求 · 手动选择后，同步时保留",13,muted),12);
         var need=new ComboBox{ItemsSource=new[]{"默认 · "+(e.Detected=="无需密码"?"无需密码":"需密码"),"需密码","无需密码","待确认"},Padding=new Thickness(7)};
         need.SelectedIndex=0;if(e.OverrideNeed!=null)need.SelectedItem=e.OverrideNeed;Add(form,need,4);
+        Add(form,FormSection("登录信息","key"),17);
         var user=field("登录账号或邮箱 · 可稍后补充",e.User);
         Add(form,T(String.IsNullOrEmpty(e.Secret)?"密码 · 可稍后补充":"新密码 · 留空保留当前密码",13,muted),12);
         var pass=new PasswordBox{Padding=new Thickness(10,8,10,8),FontSize=14};
@@ -159,7 +164,7 @@ public partial class PortBook {
         }
         var notes=field("备注 · 请勿填写密码、密钥或恢复码",e.Notes);
         notes.AcceptsReturn=true;notes.TextWrapping=TextWrapping.Wrap;notes.MinHeight=54;
-        Add(bottom,B("保存账号",()=>{
+        var save=B("保存账号",()=>{
             var n=e.Copy();n.Name=name.Text.Trim();n.User=user.Text.Trim();n.Role=role.Text.Trim();
             n.Host=host.Text.Trim();n.Notes=notes.Text.Trim();
             if(e.Container!=null)n.ManualUrl=follow.IsChecked!=true;
@@ -169,9 +174,10 @@ public partial class PortBook {
             if(n.User!=(e.User??"")||n.Host!=(e.Host??"")||n.Name!=e.Name||n.Requirement()!=e.Requirement())n.ResetResult();
             n.SetPassword(pass.Password);
             Save(n);dialog.Close();
-        },green,"White"));
-        var cancel=B("取消",dialog.Close);cancel.IsCancel=true;Add(bottom,cancel);
+        },green,"White");
+        EditorFooter(bottom,save,dialog);
         dialog.Loaded+=(s,a)=>{if(template==null)name.Focus();else user.Focus();};
-        try{dialog.ShowDialog();}finally{pass.Clear();}
+        dialog.Closed+=(s,a)=>pass.Clear();
+        return dialog;
     }
 }

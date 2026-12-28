@@ -7,8 +7,8 @@ using System.Reflection;
 
 [assembly:AssemblyTitle("PortBook")]
 [assembly:AssemblyProduct("PortBook Community")]
-[assembly:AssemblyVersion("0.6.0.0")]
-[assembly:AssemblyFileVersion("0.6.0.0")]
+[assembly:AssemblyVersion("0.6.1.0")]
+[assembly:AssemblyFileVersion("0.6.1.0")]
 
 public partial class Book {
     public static bool CertName(string name){
@@ -48,11 +48,11 @@ public partial class PortBook {
         StackPanel form;
         var dialog=Editor("配置服务与连接",server,out form);
         var portal=Option(form,"服务商官网或控制台 · HTTPS",server.Portal);
-        Add(form,T("备用连接",16,ink,true),17);
+        Add(form,FormSection("备用连接","laptop"),17);
         Add(form,T("选填一项。主地址不可用时，用同一 SSH 端口和主机指纹验证备用地址。",12,muted),5);
         var address=Option(form,"Tailscale IPv4",server.TailAddress);
         var device=Option(form,"或填写同账号的设备名",server.TailName);
-        Add(form,T("Linux 服务",16,ink,true),16);
+        Add(form,FormSection("Linux 服务","server"),16);
         Add(form,T("按需启用。手动同步需要 Python 3 和相应的读取权限。",12,muted),4);
         var docker=new CheckBox{Content="启用 Docker 同步",IsChecked=server.DockerEnabled};
         Add(form,docker,14);
@@ -63,15 +63,15 @@ public partial class PortBook {
         docker.Click+=(s,a)=>update();update();
         var db=Option(form,"CertD SQLite 文件绝对路径 · 留空关闭同步",server.CertDb);
         var buttons=Row();Add(form,buttons,18);
-        Add(buttons,B("保存设置",()=>{
+        var save=B("保存设置",()=>{
             var n=server.Copy();
             n.Portal=portal.Text.Trim();n.TailAddress=address.Text.Trim();n.TailName=device.Text.Trim();
             n.DockerEnabled=docker.IsChecked==true;n.WebRoot=root.Text.Trim();
             n.Exclude=exclude.Text.Trim();n.CertDb=db.Text.Trim();
             Book.ValidateSettings(n);
             Save(n);dialog.Close();
-        },green,"White"));
-        Add(buttons,B("取消",dialog.Close));dialog.ShowDialog();
+        },green,"White");
+        EditorFooter(buttons,save,dialog);dialog.ShowDialog();
     }
     void LinkCertificate(Entry server){
         StackPanel form;
@@ -81,7 +81,7 @@ public partial class PortBook {
         var domain=Option(form,"仓库域名，例如 *.example.com",null);
         var site=Option(form,"实际 HTTPS 检查域名，例如 www.example.com",null);
         var row=Row();Add(form,row,18);
-        Add(row,B("关联证书",()=>{
+        var save=B("关联证书",()=>{
             string d=domain.Text.Trim().ToLowerInvariant(),h=site.Text.Trim().ToLowerInvariant();
             if(!Book.CertName(d)||!Book.ValidHost(h))throw new Exception("请检查域名，HTTPS 检查需要具体主机名。");
             var entry=book.Items.FirstOrDefault(x=>x.Linked&&x.SourceId==server.Id&&x.CertDomain==d);
@@ -92,7 +92,7 @@ public partial class PortBook {
             book.ShowCertificates(true);certSwitch.IsChecked=true;book.Put(entry);
             Navigate(2,entry.Id);dialog.Close();
             status.Text="已关联。点击「同步状态」读取证书。";
-        },green,"White"));
-        Add(row,B("取消",dialog.Close));dialog.ShowDialog();
+        },green,"White");
+        EditorFooter(row,save,dialog);dialog.ShowDialog();
     }
 }
