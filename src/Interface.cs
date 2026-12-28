@@ -20,7 +20,7 @@ public partial class PortBook {
         var row=Row();Add(row,logo);
         var title=new StackPanel{Margin=Space(9)};
         Add(title,T("PortBook",19,light?ink:"White",true));
-        Add(title,T("v0.7.2   /   通用版",11,light?muted:"#BCD1EB"),2);
+        Add(title,T("v0.7.3   /   通用版",11,light?muted:"#BCD1EB"),2);
         Add(row,title);return row;
     }
     static FrameworkElement Symbol(string icon,string label,string color,double size=13){
@@ -146,5 +146,6 @@ public partial class PortBook {
             actions.Margin=Space(0,narrow?10:0);
         };
         Add(destination,heading,8);
+        LabelRow(destination,e);
     }
 }

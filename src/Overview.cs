@@ -15,6 +15,9 @@ public partial class PortBook {
     static FrameworkElement OverviewIcon(string name,string color,double size){
         string shape;
         switch(name){
+            case "folder":shape="M2,7 Q2,4 5,4 H9 L12,7 H19 Q22,7 22,10 V17 Q22,20 19,20 H5 Q2,20 2,17 Z M2,10 H22";break;
+            case "tag":shape="M3,4 H12 L22,14 L14,22 L3,11 Z M8,7 A1.3,1.3 0 1 1 7.99,7";break;
+            case "sort":shape="M3,5 H15 M3,11 H12 M3,17 H9 M18,4 V20 M14,16 L18,20 L22,16";break;
             case "starred":
             case "star":shape="M12,2 L15.1,8.4 L22.2,9.3 L17,14.3 L18.3,21.5 L12,18 L5.7,21.5 L7,14.3 L1.8,9.3 L8.9,8.4 Z";break;
             case "terminal":shape="M5,4 H19 Q22,4 22,7 V17 Q22,20 19,20 H5 Q2,20 2,17 V7 Q2,4 5,4 Z M6,9 L9,12 L6,15 M12,15 H17";break;
@@ -134,6 +137,7 @@ public partial class PortBook {
             Add(queue,T("同一资产可能有多项提醒，查看全部时按资产去重。",12,muted),8);
         Add(tasks,queue,5);
         Add(right,Box(tasks));
+        GroupOverview(right,active);
         var fees=new StackPanel();
         Action updateFees=null;
         updateFees=()=>{fees.Children.Clear();Costs(fees,servers,updateFees);};

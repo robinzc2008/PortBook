@@ -231,6 +231,7 @@ internal static class Tests {
             PortBook.CatalogTests(folder,Check);
             PortBook.OverviewTests(folder,Check);
             PortBook.ShortcutTests(folder,Check);
+            PortBook.OrganizationTests(folder,Check);
             PortBook.InterfaceTests(folder,Check);
             RestorePlanTests(folder);
             var first=new Entry{Id=Guid.NewGuid().ToString("N"),Name="开发环境",Kind="服务器",User="demo",Port="2222",Host="alpha.example.com",DockerEnabled=true,Exclude="redis",Portal="https://example.com",TailName="studio",NoDue=true};
@@ -449,6 +450,98 @@ public partial class PortBook {
         app.Navigate(5);
         check(app.chosen==archived.Id&&app.list.Children.Count==1,"archive separate");
     }
+    internal static void OrganizationTests(string folder,Action<bool,string> check){
+        var book=new Book(Path.Combine(folder,"organization.dat"));book.Load();
+        var a=new Entry{Id="srv",Kind="服务器",Name="博客主站",Host="demo.example.org",User="demo",Port="22",Due="2031-05-05",Role="内容服务"};
+        var b=new Entry{Id="acc",Kind="账号密码",Name="Alpha",Host="https://example.org/",NoDue=true,SourceId=a.Id};
+        var c=new Entry{Id="api",Kind="API",Name="Beta",Due="2030-02-06"};
+        var d=new Entry{Id="cert",Kind="证书",Name="站点证书",Due="2030-02-07"};
+        var archived=new Entry{Id="old",Kind="API",Name="隐藏项目",Archived=true};
+        foreach(var e in new[]{a,b,c,d,archived})book.Put(e);
+        var ledger=File.ReadAllBytes(book.PathName);
+        string file=book.PathName+".organization";
+        var app=new PortBook(book);app.Navigate(0);
+        var org=app.organization;
+        Func<string[]> ids=()=>app.list.Children.OfType<Button>().Select(x=>(string)x.Tag).ToArray();
+        check(!File.Exists(file)&&ids().SequenceEqual(new[]{"srv","acc","api"}),"legacy book opens without writes");
+        var editor=app.OrganizationDialog(a);
+        var inputs=Tests.Find<TextBox>(editor).ToArray();
+        inputs[0].Text="  个人项目  ";inputs[1].Text="博客， 生产环境; Web,web、博客";
+        Action<DependencyObject,string> click=(root,label)=>Tests.Find<Button>(root).Single(x=>Equals(x.Content,label))
+            .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        click(editor,"保存设置");
+        check(org.Get(a).Group=="个人项目"&&org.Get(a).Tags.SequenceEqual(new[]{"博客","生产环境","Web"}),"editor trims, splits and deduplicates");
+        org.Assign(b,"个人项目","博客，控制台");
+        org.Assign(c,"开发环境","测试，开发");
+        org.Assign(d,"隐藏证书组","证书标签");
+        org.Assign(archived,"存档分组","隐藏标签");
+        var cancel=app.OrganizationDialog(a);
+        Tests.Find<TextBox>(cancel).First().Text="未保存";click(cancel,"取消");
+        check(org.Get(a).Group=="个人项目","cancel leaves previous labels intact");
+        bool rejected=false;
+        try{org.Assign(a,"错误","1,2,3,4,5,6,7,8,9");}catch(ArgumentException){rejected=true;}
+        check(rejected&&org.Get(a).Group=="个人项目","too many tags rejected");
+        rejected=false;
+        try{org.Assign(a,"未分组","");}catch(ArgumentException){rejected=true;}
+        check(rejected&&org.Get(a).Group=="个人项目","reserved filter names cannot shadow real groups");
+        check(app.BuildQuickMenu().Items.OfType<MenuItem>().Any(i=>Equals(i.Header,"设置分组与标签")),"shortcut menu links to labels");
+        var preview=app.OrganizationDialog(a);
+        Action<Window,string> render=(dialog,name)=>{
+            var frame=new Border{Child=null,Background=dialog.Background};
+            var body=(FrameworkElement)dialog.Content;dialog.Content=null;frame.Child=body;
+            frame.SetValue(System.Windows.Documents.TextElement.FontFamilyProperty,dialog.FontFamily);
+            Tests.Render(frame,Path.Combine(AppDomain.CurrentDomain.BaseDirectory,name+".png"),550,520);
+        };
+        render(preview,"organize");
+        app.Navigate(0);
+        var picker=app.FilterDialog(book.VisibleItems.Where(e=>!e.Archived).ToList());
+        check(!Tests.Find<Button>(picker).Any(x=>Equals(x.Content,"证书标签")||Equals(x.Content,"隐藏标签")),"picker respects visibility");
+        click(picker,"个人项目");click(picker,"博客");click(picker,"生产环境");
+        check(Tests.Find<TextBlock>(picker).Any(t=>t.Text.Contains("共 1 条")),"combined filter live count");
+        click(picker,"应用筛选");
+        check(ids().SequenceEqual(new[]{"srv"})&&app.tagFilter.Length==2,"all labels required");
+        var selected=app.FilterDialog(book.VisibleItems.Where(e=>!e.Archived).ToList());
+        render(selected,"label-filter");
+        app.OpenRelated(a,Accounts);
+        check(!app.HasLabels&&app.chosen==b.Id,"related directory resets label criteria");
+        app.returnToServer();
+        check(app.groupFilter=="个人项目"&&app.tagFilter.Length==2&&app.chosen==a.Id,"related back restores labels");
+        click(app.summary,"移除");
+        app.search.Text="个人项目 web";check(ids().Single()==a.Id,"group and case insensitive tag search");
+        app.search.Clear();app.ApplyLabels("个人项目",new[]{"博客"});
+        app.ChangeOrder(AssetOrder.ReverseDue);
+        var grid=(Grid)app.Content;app.Content=null;grid.Background=app.Background;
+        grid.SetValue(System.Windows.Documents.TextElement.FontFamilyProperty,app.FontFamily);
+        Tests.Render(grid,Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"organized.png"),1140,785);
+        Tests.Render(grid,Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"organized-small.png"),940,575);
+        check(app.cards.ViewportHeight>0&&app.scroll.ViewportHeight>0,"compact catalog and details scroll");
+        check(ids().SequenceEqual(new[]{"srv","acc"}),"group with tag and ordering");
+        app.Navigate(0);check(ids().SequenceEqual(new[]{"srv","api","acc"}),"descending date unknown last");
+        var menu=app.SortMenu(new Button());
+        check(menu.Items.OfType<MenuItem>().Single(i=>i.IsChecked).Header.ToString()=="到期从远到近","sort menu indicates selection");
+        menu.Items.OfType<MenuItem>().Single(i=>Equals(i.Header,"到期从近到远")).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        check(ids().SequenceEqual(new[]{"api","srv","acc"}),"ascending date unknown last");
+        app.ChangeOrder(AssetOrder.Name);check(Array.IndexOf(ids(),"acc")<Array.IndexOf(ids(),"api"),"name ascending");
+        app.ChangeOrder(AssetOrder.ReverseName);check(Array.IndexOf(ids(),"acc")>Array.IndexOf(ids(),"api"),"name descending");
+        app.StarEntry(c);app.ChangeOrder(AssetOrder.Stars);check(ids().First()==c.Id,"starred first");
+        app.ChangeOrder(AssetOrder.Group);
+        check(Math.Abs(Array.IndexOf(ids(),"srv")-Array.IndexOf(ids(),"acc"))==1,"groups contiguous");
+        var restart=new PortBook(book);
+        check(!restart.organization.Unavailable&&restart.organization.Order(0)==AssetOrder.Group&&
+            restart.organization.Order(1)==AssetOrder.Default&&restart.organization.Get(b).Tags.Contains("控制台"),"settings survive restart per directory");
+        check(Tests.Find<TextBlock>(restart.view).Any(t=>t.Text=="资产分组")&&!Tests.Find<TextBlock>(restart.view).Any(t=>t.Text=="存档分组"),"overview groups respect visibility");
+        restart.organization.Assign(c,"","");
+        restart.Navigate(0);restart.ApplyLabels("",new string[0]);
+        check(restart.chosen==c.Id&&restart.list.Children.Count==1,"ungrouped after clearing");
+        check(ledger.SequenceEqual(File.ReadAllBytes(book.PathName)),"labels never rewrite book");
+        var bytes=File.ReadAllBytes(file);
+        check(!Encoding.UTF8.GetString(bytes).Contains("个人项目")&&!Book.Open(bytes).Contains(a.Host),"encrypted settings contain no host");
+        File.WriteAllBytes(file,new byte[]{1,2,3});
+        var bad=new LocalOrganization(book.PathName);
+        bool protectedFile=false;
+        try{bad.Assign(b,"test","");}catch(InvalidDataException){protectedFile=true;}
+        check(bad.Unavailable&&protectedFile&&File.ReadAllBytes(file).Length==3,"unreadable sidecar retained");
+    }
     internal static void ShortcutTests(string folder,Action<bool,string> check){
         var book=new Book(Path.Combine(folder,"shortcuts.dat"));book.Load();
         var server=new Entry{Id="example-server",Kind="服务器",Name="研发环境",Host="example.org",User="demo",Port="22",NoDue=true,DockerEnabled=true};
@@ -549,6 +642,14 @@ public partial class PortBook {
         app.StarEntry(cert);app.StarEntry(account);app.StarEntry(front);
         app.Visit(storage);app.Visit(account);app.Refresh();
         Tests.Render(grid,Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"favorites.png"),1200,830);
+        app.organization.Assign(front,"个人项目","生产环境，博客");
+        app.organization.Assign(account,"个人项目","控制台");
+        app.organization.Assign(storage,"个人项目","图片");
+        app.organization.Assign(expired,"开发环境","测试");
+        app.organization.Assign(standby,"开发环境","测试");
+        app.Refresh();
+        Tests.Render(grid,Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"groups.png"),1200,840);
+        Tests.Render(grid,Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"groups-small.png"),940,605);
         click("最近访问");
         check(app.recentTab&&Tests.Find<Button>(app.view).Any(x=>Equals(x.ToolTip,"查看详情 · 图片存储")),"shelf toggle");
         app.Navigate(Favorites);

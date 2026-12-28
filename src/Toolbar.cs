@@ -38,6 +38,7 @@ public partial class PortBook {
         var entry=book.VisibleItems.FirstOrDefault(e=>e.Id==chosen&&!e.Archived);
         if(entry!=null){
             add("star",shortcuts.Starred(entry.Id)?"取消收藏":"加入收藏",()=>StarEntry(entry));
+            add("folder","设置分组与标签",()=>Organize(entry));
             add(KindIcon(entry),"编辑当前记录",()=>{if(entry.Account)EditAccount(entry);else Edit(entry);});
             if(entry.Server&&entry.DockerEnabled&&!entry.Hold)add("server","同步 Docker",()=>SyncDocker(entry));
             menu.Items.Add(new Separator());

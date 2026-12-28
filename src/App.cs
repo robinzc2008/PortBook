@@ -59,11 +59,17 @@ public partial class PortBook : Window {
         book=data;
 
         shortcuts=new LocalShortcuts(book.PathName);
+        organization=new LocalOrganization(book.PathName);
         this.Title="PortBook";
         revealTimer.Tick+=(s,a)=>HidePassword();
         PreviewKeyDown+=(s,a)=>{
             if(a.Key==Key.K&&Keyboard.Modifiers==ModifierKeys.Control){
                 a.Handled=true;if(!a.IsRepeat)OpenQuickMenu();
+            }
+            if(a.Key==Key.G&&Keyboard.Modifiers==ModifierKeys.Control&&chosen!=null){
+                a.Handled=true;
+                var entry=book.VisibleItems.FirstOrDefault(x=>x.Id==chosen);
+                if(!a.IsRepeat&&entry!=null&&!entry.Archived)Organize(entry);
             }
             if(a.Key==Key.D&&Keyboard.Modifiers==ModifierKeys.Control&&chosen!=null){
                 a.Handled=true;if(!a.IsRepeat)StarEntry(book.Items.FirstOrDefault(x=>x.Id==chosen));
@@ -135,7 +141,7 @@ public partial class PortBook : Window {
         var middle=new DockPanel();
         var top=new StackPanel();
         Add(top,Pair(T("搜索当前目录",13,ink,true),T("Ctrl + F",12,muted,true)),4);
-        search.ToolTip="支持名称、账号、地址和所属服务器。空格分隔多个词，上下键切换，Esc 清空。";
+        search.ToolTip="支持名称、账号、地址、所属服务器、分组和标签。空格分隔多个词，上下键切换，Esc 清空。";
         search.PreviewKeyDown+=SearchKeys;
         var clear=B("×",()=>{search.Clear();search.Focus();},"#EAF1F6",ink);
         clear.ToolTip="清空搜索  Esc";clear.FontSize=17;clear.Margin=Space(6);clear.Padding=Space(9,3,9,3);
@@ -165,6 +171,7 @@ public partial class PortBook : Window {
         Activated+=(s,a)=>checkDate();
         Refresh();
         if(shortcuts.Unavailable)status.Text=ShortcutError;
+        if(organization.Unavailable)status.Text="无法读取本机分组设置，原文件已保留，资产仍可使用。";
     }
     void Refresh(){
         HidePassword();
@@ -196,6 +203,7 @@ public partial class PortBook : Window {
             var source=SourceOf(e);
             if(source!=null)Add(stack,T("来自 "+ServerLabel(source),12,green,true),5);
             Add(stack,T(e.Account?Show(e.User,Show(e.Host,Show(e.Container,"未录入账号"))):Show(e.ConnectionHost(),"未录入地址"),12,muted),6);
+            ListLabels(stack,e);
             bool issue=e.Linked&&e.Certd!=null&&e.Certd.Warning();
             if(e.Account&&!e.Archived)Add(stack,AccountTags(e),8);
             else Add(stack,T(e.Archived?"已归档":e.Hold?"主机待核验  ·  "+e.TimeLabel:issue?"CertD 异常  ·  "+e.TimeLabel:e.TimeLabel,12,issue?amber:Color(e),true),10);
@@ -237,6 +245,7 @@ public partial class PortBook : Window {
         return String.IsNullOrEmpty(e.SourceId)?null:book.Items.FirstOrDefault(x=>x.Server&&x.Id==e.SourceId);
     }
     bool MatchesSearch(Entry e,string term){
+        if(organization.Search(e,term))return true;
         if(e.Account){
             if(term=="需密码"||term=="无需密码"||term=="待确认")return e.Requirement()==term;
             if(term=="待补密码")return e.Requirement()=="需密码"&&String.IsNullOrEmpty(e.Secret);

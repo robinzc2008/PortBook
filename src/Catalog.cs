@@ -12,7 +12,7 @@ public partial class PortBook {
     Action returnToServer;
     enum Slice { All, Soon, Expired, Unknown, Saved, Missing, Held, CertWarning }
     Slice slice;
-    bool HasCriteria{get{return sourceId!=null||slice!=Slice.All||!String.IsNullOrWhiteSpace(search.Text);}}
+    bool HasCriteria{get{return sourceId!=null||slice!=Slice.All||HasLabels||!String.IsNullOrWhiteSpace(search.Text);}}
     static string Caption(Slice value){
         switch(value){
             case Slice.Soon:return "30 天内到期";
@@ -38,6 +38,7 @@ public partial class PortBook {
     }
     void Navigate(int category,string id=null,string source=null,Slice condition=Slice.All){
         returnToServer=null;
+        groupFilter=null;tagFilter=new string[0];
         filter=category;chosen=id;sourceId=source;slice=condition;
         navigating=true;
         try{search.Clear();}finally{navigating=false;}
@@ -46,6 +47,7 @@ public partial class PortBook {
     void OpenRelated(Entry server,int category){
         int previous=filter;
         string words=search.Text;
+        var group=groupFilter;var tags=tagFilter;
         var part=slice;
         Navigate(category,null,server.Id);
         returnToServer=()=>{
@@ -55,6 +57,7 @@ public partial class PortBook {
             }
             returnToServer=null;
             filter=previous;chosen=server.Id;sourceId=null;slice=part;
+            groupFilter=group;tagFilter=tags;
             navigating=true;
             try{search.Text=words;}finally{navigating=false;}
             cards.ScrollToTop();Refresh();RevealSelection();
@@ -78,11 +81,12 @@ public partial class PortBook {
         b.Padding=Space(8,5,8,5);b.Margin=new Thickness(0);
         return b;
     }
-    void ShowSummary(int count){
+    void ShowSummary(int count,List<Entry> choices){
         summary.Children.Clear();
+        AddOrganizationTools(choices);
         var label=T((filter==3?"AI 与 API":filters[filter])+"  ·  "+count+" 条",12,muted,true);
-        if(HasCriteria)Add(summary,Pair(label,SummaryAction("清除筛选",()=>Navigate(filter))));
-        else Add(summary,label);
+        if(HasCriteria)Add(summary,Pair(label,SummaryAction("清除筛选",()=>Navigate(filter))),7);
+        else Add(summary,label,7);
         if(filter==Recent&&shortcuts.HasHistory)Add(summary,SummaryAction("清空最近访问",ClearRecent),8);
         if(sourceId!=null){
             var server=book.Items.FirstOrDefault(x=>x.Server&&x.Id==sourceId);
@@ -105,7 +109,8 @@ public partial class PortBook {
     List<Entry> BuildCatalog(){
         var words=search.Text.Split((char[])null,StringSplitOptions.RemoveEmptyEntries);
         var entries=ShortcutView?shortcuts.Resolve(book,filter==Favorites):book.VisibleItems.Where(x=>Matches(x,filter));
-        var scope=entries.Where(x=>(sourceId==null||x.SourceId==sourceId)
+        var choices=entries.Where(x=>sourceId==null||x.SourceId==sourceId).ToList();
+        var scope=choices.Where(x=>organization.Includes(x,groupFilter,tagFilter)
             &&words.All(w=>MatchesSearch(x,w))).ToList();
         if(filter!=5&&!ShortcutView){
             var parts=filter==Accounts?new[]{Slice.All,Slice.Saved,Slice.Missing}:new[]{Slice.Soon,Slice.Expired,Slice.Unknown};
@@ -117,7 +122,7 @@ public partial class PortBook {
                 bool warning=n>0&&(which==Slice.Soon||which==Slice.Expired||which==Slice.Missing);
                 var value=T(n.ToString("00"),20,warning?amber:green,true);
                 var content=Pair(T(Caption(which),12,selected?green:muted,true),value);
-                var quick=B(content,()=>SelectSlice(which),selected?"#D6F2E8":"White");
+                var quick=B(content,()=>SelectSlice(which),selected?"#DFECFF":"White");
                 quick.ToolTip=selected&&which!=Slice.All?"再次点击取消此条件":"在当前结果中查看"+Caption(which);
                 quick.HorizontalContentAlignment=HorizontalAlignment.Stretch;
                 quick.Padding=new Thickness(10,12,10,12);
@@ -127,9 +132,8 @@ public partial class PortBook {
             Add(view,totals);
         }
         var result=scope.Where(e=>InSlice(e,slice));
-        if(slice==Slice.Soon||slice==Slice.Expired||filter==4)result=result.OrderBy(e=>e.Days);
-        var shown=result.ToList();
-        ShowSummary(shown.Count);
+        var shown=organization.Sorted(result,filter,slice==Slice.Soon||slice==Slice.Expired||filter==4,shortcuts).ToList();
+        ShowSummary(shown.Count,choices);
         return shown;
     }
 }

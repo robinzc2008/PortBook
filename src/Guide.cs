@@ -107,7 +107,7 @@ public partial class PortBook {
             }else if(page==1){
                 title.Text="搜索、收藏和快捷操作";
                 subtitle.Text="在首页按 Ctrl + F 搜索全部可见资产。在分类里搜索时，只查当前目录。";
-                Add(body,GuideChoice("search","用空格组合关键词","试试「开发 demo」同时查名称和账号。按 Esc 清空。","试试搜索",
+                Add(body,GuideChoice("search","按分组或标签搜索","按 Ctrl + G 给资产分组、添加标签。搜索时用空格组合关键词。","试试搜索",
                     ()=>exit(()=>{Navigate(0);FindRecords();})),10);
                 Add(body,GuideChoice("star","把常用资产放到首页","点详情页星标或按 Ctrl + D 收藏。Ctrl + K 打开快捷操作。","我的收藏",
                     ()=>exit(()=>Navigate(Favorites))),10);
