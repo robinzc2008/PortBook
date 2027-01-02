@@ -102,11 +102,17 @@ public partial class PortBook {
         Book.Arguments(e);
         if(NasRoute.Automatic(e))NasAction(e,Login);else Login(e);
     }
-    Button QuickAction(Entry e){
+    Button QuickAction(Entry e,bool compact=false){
+        return QuickAction(e,compact,OpenSsh);
+    }
+    Button QuickAction(Entry e,bool compact,Action<Entry> connect){
         Uri url;
         Action run;string icon,label;
+        bool needsSelection=false;
         if(e.Server&&!e.Hold&&!String.IsNullOrEmpty(e.Key)&&!String.IsNullOrEmpty(e.Hosts)){
-            icon="terminal";label="打开 SSH";run=()=>OpenSsh(e);
+            icon="terminal";label="打开 SSH";
+            needsSelection=NasRoute.Automatic(e);
+            run=()=>connect(e);
         }else if(e.Account&&LoginAddress(e.Host,out url)){
             icon="external";label="打开网站";
             run=()=>Process.Start(new ProcessStartInfo(url.AbsoluteUri){UseShellExecute=true});
@@ -118,25 +124,35 @@ public partial class PortBook {
         }else{
             icon="arrow";label="查看详情";run=null;
         }
-        var button=Tile(OverviewIcon(icon,green,15),()=>{
-            if(!Available(e))return;
-            OpenEntry(e);
+        string visible=label=="检查网站 HTTPS"?"检查证书":label;
+        var title=Line(visible,13,green,true);
+        var button=Tile(compact?OverviewIcon(icon,green,15):(FrameworkElement)title,()=>{
+            if(!Available(e)||Locked)return;
+            // Route detection rejects stale results unless its server is still selected.
+            if(run==null||needsSelection)OpenEntry(e);
+            else {Visit(e);Refresh();}
             if(run!=null)run();
-        },"#E7EFFD",8);
+        },"Selected",8);
         button.ToolTip=label;AutomationProperties.SetName(button,e.Name+" · "+label);
         button.VerticalAlignment=VerticalAlignment.Center;
         return button;
     }
-    FrameworkElement ShortcutCard(Entry e){
+    static Border HomeLine(FrameworkElement content,double pad){
+        return new Border{Child=content,Padding=Space(0,pad,0,pad),BorderBrush=Paint("#E2E5ED"),BorderThickness=Space(0,1,0,0)};
+    }
+    FrameworkElement ShortcutCard(Entry e,bool compact=false){
         var info=new StackPanel();
-        Add(info,Line(e.Name,14,ink,true));
-        Add(info,Line(e.Account?"账号密码":e.Server?"服务器":e.Api?"AI 与 API":"证书",12,muted),3);
+        string name=e.Server?ServerLabel(e):e.Name;
+        Add(info,Line(name,14,ink,true));
+        string hint=Show(e.Host,LabelFor(e));
+        if(!compact)Add(info,Line(hint,12,muted),3);
         var line=new DockPanel();Add(line,KindBadge(e));Add(line,info);
         var open=Tile(line,()=>OpenEntry(e),"Transparent",4);
-        open.ToolTip="查看详情 · "+e.Name;AutomationProperties.SetName(open,"查看 "+e.Name);
-        return Box(Pair(open,QuickAction(e)),"#F5F7FC",8,12);
+        open.ToolTip="查看详情 · "+e.Name;AutomationProperties.SetName(open,"查看 "+name);
+        var row=Pair(open,QuickAction(e,compact));row.ToolTip=name+" · "+hint;
+        return compact?Box(row,"#F5F7FC",6,10):HomeLine(row,8);
     }
-    void AddShelf(){
+    FrameworkElement HomeShelf(){
         var pane=new StackPanel();
         var favorites=shortcuts.Resolve(book,true);
         var history=shortcuts.Resolve(book,false);
@@ -146,35 +162,36 @@ public partial class PortBook {
         draw=()=>{
             pane.Children.Clear();
             var options=Row();
-            foreach(bool isHistory in new[]{false,true}){
-                bool recent=isHistory;
-                bool active=recent==recentTab;
+            foreach(bool recent in new[]{false,true}){
                 string title=recent?"最近访问":"我的收藏";
-                var tab=Tile(Symbol(recent?"clock":"star",title,active?ink:muted,13),
-                    ()=>{recentTab=recent;draw();Appearance.Enter(pane);},active?"White":"Transparent");
-                tab.Padding=Space(12,5,12,5);
+                var tab=Toggle(title,recent==recentTab,()=>{recentTab=recent;draw();Appearance.Enter(pane);});
+                tab.Padding=Space(8,5,8,5);
                 AutomationProperties.SetName(tab,title);
-                if(active)AutomationProperties.SetItemStatus(tab,"已选中");
+                if(recent==recentTab)AutomationProperties.SetItemStatus(tab,"已选中");
                 Add(options,tab);
             }
-            var tabs=Box(options,"#EBEEF4",3,10);tabs.HorizontalAlignment=HorizontalAlignment.Left;
             var more=SummaryAction("查看全部  ›",()=>Navigate(recentTab?Recent:Favorites));
-            more.Background=Paint("Surface");more.Foreground=Paint(green);
-            Add(pane,Pair(tabs,more));
+            var titleRow=TitleRow("常用入口","star",compactHome?(UIElement)options:more);
+            if(compactHome)Add(pane,Pair(titleRow,more));
+            else{
+                Add(pane,titleRow);
+                options.Margin=Space(0,10,0,4);Add(pane,options);
+            }
             var items=recentTab?history:favorites;
             if(shortcuts.Unavailable)Add(pane,T("无法读取本机快捷记录。原文件已保留。",13,amber),12);
-            else if(items.Count==0)Add(pane,T(recentTab?"主动打开的资产会显示在这里，最多保留 12 条。":
-                "在资产详情点击星标，或按 Ctrl + D，把常用资产放在这里。",13,muted),12);
-            else{
-                var slots=new UniformGrid{Columns=3};
-                foreach(var e in items.Take(3)){
-                    var item=ShortcutCard(e);
-                    int i=slots.Children.Count;item.Margin=Space(i==0?0:5,0,i==2?0:5);
-                    Add(slots,item);
+            else if(items.Count==0){
+                Add(pane,T(recentTab?"打开的资产会出现在这里，最多保留 12 条。":
+                    "在详情中点击星标或按 Ctrl + D，将常用资产放在这里。",13,muted),12);
+                Add(pane,SummaryAction("浏览全部资产  ›",()=>Navigate(0)),8);
+            }else if(compactHome){
+                var slots=new UniformGrid{Columns=Math.Min(4,items.Count)};
+                foreach(var e in items.Take(4)){
+                    var card=ShortcutCard(e,true);card.Margin=Space(0,0,6);
+                    Add(slots,card);
                 }
-                Add(pane,slots,12);
-            }
+                Add(pane,slots,10);
+            }else foreach(var e in items.Take(4))Add(pane,ShortcutCard(e));
         };
-        draw();Add(view,Box(pane,"White",15,16),14);
+        draw();return Box(pane,"White",14);
     }
 }

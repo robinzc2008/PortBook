@@ -8,7 +8,7 @@ using Microsoft.Win32;
 internal sealed class DesktopOptions {
     public bool KeepInTray,Reminders;
     public int Mode,Hue;
-    public bool ReduceMotion;
+    public bool ReduceMotion,CompactHome;
     public bool IdleLock,SessionLock,VerifyView,VerifyCopy,PrivateClipboard;
     public int IdleMinutes=5,ClearSeconds=30;
     public static readonly int[] Delays={1,3,5,10,15,30,60},Durations={15,30,60,120};

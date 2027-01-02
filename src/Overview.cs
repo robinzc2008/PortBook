@@ -10,7 +10,7 @@ using System.Windows.Controls.Primitives;
 public partial class PortBook {
     const string coral="#B34532",blue="#3263AE",purple="#7352AF";
     DateTime overviewDay;
-    int horizon=30,offset;
+    int horizon=UpcomingWithOverdue,offset;
     bool yearly,showFees;
     static FrameworkElement OverviewIcon(string name,string color,double size){
         string shape;
@@ -53,8 +53,9 @@ public partial class PortBook {
             Width=size,Height=size,Stretch=Stretch.Uniform,VerticalAlignment=VerticalAlignment.Center};
     }
     void FindRecords(){
-        HidePassword();if(filter==Home)Navigate(0);
-        search.Focus();search.SelectAll();
+        HidePassword();
+        var input=filter==Home?homeSearch:search;
+        input.Focus();input.SelectAll();
     }
     static Button Tile(UIElement content,Action run,string background="White",double padding=0){
         var button=B(content,run,background);
@@ -72,22 +73,9 @@ public partial class PortBook {
         b.Padding=Space(10,6,10,6);b.Margin=Space(4);
         return b;
     }
-    static FrameworkElement Metric(string title,int n,string note,string icon,string color,string tint,Action open){
-        var stack=new StackPanel();
-        bool total=icon=="grid";
-        var head=new DockPanel();
-        var badge=Box(OverviewIcon(icon,total?"White":color,16),total?"#35FFFFFF":tint,7,9);
-        badge.VerticalAlignment=VerticalAlignment.Center;badge.Margin=Space(0,0,8);
-        Add(head,badge);Add(head,T(title,13,total?"White":ink,true));
-        Add(stack,Pair(head,T(n.ToString(),27,total?"White":n==0?ink:color,true)),1);
-        Add(stack,Line(note,12,total?"#ECF5FF":muted),9);
-        var tile=Tile(stack,open,"White",14);tile.ToolTip="查看"+title;
-        if(total)tile.Background=Appearance.Gradient();
-        return tile;
-    }
-    static FrameworkElement TwoColumns(UIElement main,UIElement side){
+    static FrameworkElement TwoColumns(UIElement main,UIElement side,double ratio=1.32){
         var grid=new Grid();
-        grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1.32,GridUnitType.Star)});
+        grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(ratio,GridUnitType.Star)});
         grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(14)});
         grid.ColumnDefinitions.Add(new ColumnDefinition());
         grid.Children.Add(main);Grid.SetColumn(side,2);grid.Children.Add(side);
@@ -98,11 +86,65 @@ public partial class PortBook {
         var label=T(text,16,ink,true);label.Margin=Space(9);Add(title,label);
         return Pair(title,tools);
     }
+    bool compactHome;
+    Entry renewed,priorBilling;
+    void RegisterRenewal(Entry before,Entry updated){
+        if(!Available(before))throw new InvalidOperationException("记录已变更，请重新打开。");
+        var prior=new Entry{Provider=before.Provider,Due=before.Due,NoDue=before.NoDue,
+            Price=before.Price,Cycle=before.Cycle,Auto=before.Auto};
+        book.Put(updated);
+        renewed=updated;priorBilling=prior;
+        Refresh();
+        status.Text="已保存「"+updated.Name+"」 · "+updated.TimeLabel;
+    }
+    void UndoRenewal(){
+        if(Locked||!Available(renewed))return;
+        var restore=renewed.Copy();
+        restore.Provider=priorBilling.Provider;restore.Due=priorBilling.Due;restore.NoDue=priorBilling.NoDue;
+        restore.Price=priorBilling.Price;restore.Cycle=priorBilling.Cycle;restore.Auto=priorBilling.Auto;
+        book.Put(restore);
+        renewed=priorBilling=null;
+        Refresh();status.Text="已撤销上次续费登记。";
+    }
+    const int UpcomingWithOverdue=-1;
+    void SetCompactHome(bool value){
+        if(compactHome==value)return;
+        compactHome=value;offset=0;
+        if(filter==Home)Refresh();
+    }
+    void HomeHeader(List<Entry> active){
+        var strip=new WrapPanel();
+        foreach(var part in new[]{Slice.Expired,Slice.Soon,Slice.Unknown,Slice.Held,Slice.CertWarning,Slice.Missing}){
+            int n=active.Count(e=>InSlice(e,part));
+            if(n==0)continue;
+            bool urgent=part==Slice.Expired||part==Slice.Held||part==Slice.CertWarning;
+            var text=Pair(T(Caption(part),13,urgent?coral:muted,true),T("   "+n,14,urgent?coral:green,true));
+            var chip=Tile(text,()=>{
+                int category=part==Slice.Missing?Accounts:part==Slice.Soon?0:4;
+                Navigate(category,null,null,part);
+            },urgent?"#FDEDE9":"White",8);
+            chip.Margin=Space(0,0,8,4);chip.ToolTip="查看"+Caption(part);
+            Add(strip,chip);
+        }
+        if(strip.Children.Count==0)Add(strip,T("近期没有到期或异常提醒",13,muted));
+        var more=SummaryAction("全部资产 "+active.Count+"  ›",()=>Navigate(0));
+        more.ToolTip=CountNote();
+        Add(view,Pair(strip,more));
+    }
     void Overview(){
         if(overviewDay!=DateTime.Today)offset=0;
         overviewDay=DateTime.Today;
         var active=book.VisibleItems.Where(e=>!e.Archived).ToList();
         var servers=active.Where(e=>e.Server).ToList();
+        if(renewed!=null){
+            if(!Available(renewed))renewed=priorBilling=null;
+            else{
+                var note=Line("已登记「"+renewed.Name+"」 · "+renewed.TimeLabel,13,green,true);
+                var undo=Box(Pair(note,SummaryAction("撤销登记",UndoRenewal)),"Selected",8,10);
+                undo.Margin=Space(0,0,0,9);Add(view,undo);
+            }
+        }
+        if(ShowHomeResults(active))return;
         if(active.Count==0){
             if(book.Items.Count==0){Welcome();return;}
             var empty=new StackPanel();
@@ -113,127 +155,100 @@ public partial class PortBook {
                 Add(empty,T("勾选左下方的「显示网站证书」即可查看证书。",13,muted),12);
             Add(view,Box(empty),20);return;
         }
-        var metrics=new UniformGrid{Columns=4};
-        int accounts=active.Count(e=>e.Account),soon=active.Count(e=>InSlice(e,Slice.Soon));
-        var tiles=new[]{
-            Metric("全部资产",active.Count,CountNote(),"grid",green,"#DDF4EB",()=>Navigate(0)),
-            Metric("服务器",servers.Count,"查看连接与续费","server",blue,"#E6EFFF",()=>Navigate(1)),
-            Metric("账号密码",accounts,"待补密码 "+active.Count(e=>InSlice(e,Slice.Missing))+" 条","key",purple,"#EFE9FC",()=>Navigate(Accounts)),
-            Metric("30 天内到期",soon,"今天到期 "+active.Count(e=>!e.Account&&e.Days==0)+" 条","clock",amber,"#FFF0DC",()=>Navigate(0,null,null,Slice.Soon))
-        };
-        for(int i=0;i<tiles.Length;i++){tiles[i].Margin=Space(i==0?0:6,0,i==3?0:6);Add(metrics,tiles[i]);}
-        Add(view,metrics);
-        AddShelf();
-        var right=new StackPanel();
-        var tasks=new StackPanel();
-        Add(tasks,TitleRow("待处理","alert",SummaryAction("查看全部",()=>Navigate(4))));
-        var queue=new StackPanel();
-        var reasons=new[]{Slice.Expired,Slice.Held,Slice.CertWarning,Slice.Soon,Slice.Unknown};
-        foreach(var part in reasons){
-            var condition=part;
-            int count=active.Count(e=>InSlice(e,condition));
-            if(count==0)continue;
-            bool urgent=condition==Slice.Expired||condition==Slice.Held||condition==Slice.CertWarning;
-            var badge=Box(T(count+"  →",13,urgent?coral:green,true),urgent?"#FCEAE5":"#EAF2FF",6,6);
-            var item=Tile(Pair(T(Caption(condition),13,ink,true),badge),()=>Navigate(4,null,null,condition));
-            Add(queue,item,6);
-        }
-        if(queue.Children.Count==0)Add(queue,T("目前没有到期提醒或异常记录。",13,green,true),10);
-        if(active.Any(e=>e.Attention&&reasons.Count(part=>InSlice(e,part))>1))
-            Add(queue,T("同一资产可能有多项提醒，查看全部时按资产去重。",12,muted),8);
-        Add(tasks,queue,5);
-        Add(right,Box(tasks));
-        GroupOverview(right,active);
+        HomeHeader(active);
+        var dates=new StackPanel();
+        Action draw=null;
+        draw=()=>{dates.Children.Clear();Timeline(dates,active,draw);};
+        draw();
+        var shelf=HomeShelf();
+        var schedule=Box(dates,"White",14);
+        if(compactHome){
+            Add(view,shelf,8);
+            Add(view,schedule,12);
+        }else Add(view,TwoColumns(shelf,schedule,0.91),8);
         var fees=new StackPanel();
         Action updateFees=null;
         updateFees=()=>{fees.Children.Clear();Costs(fees,servers,updateFees);};
-        updateFees();Add(right,Box(fees),14);
-        var timeline=new StackPanel();
-        Action update=null;update=()=>{timeline.Children.Clear();Timeline(timeline,active,update);};
-        update();
-        var leftPanel=new StackPanel();
-        Add(leftPanel,Box(timeline));
+        if(servers.Count>0){updateFees();Add(view,Box(fees,"White",15),14);}
+        var groups=GroupOverview(active);
         if(servers.Count>0){
             var links=new StackPanel();
             Add(links,TitleRow("服务器速览","server",SummaryAction("查看全部",()=>Navigate(1))));
             foreach(var server in servers.OrderBy(e=>e.Days).Take(3)){
-                var entry=server;
-                var row=Pair(Line(ServerLabel(entry),13,ink,true),T(entry.TimeLabel,12,Color(entry),true));
-                var summaryLine=new StackPanel();Add(summaryLine,row);
-                Add(summaryLine,Line(Show(entry.Provider,"未填服务商")+"   ·   "+Show(entry.Role,"未填用途"),12,muted),3);
-                Add(links,Tile(summaryLine,()=>OpenEntry(entry),"#F3F7F9",10),9);
+                var row=Pair(Line(ServerLabel(server),13,ink,true),T(server.TimeLabel,12,Color(server),true));
+                Add(links,Tile(row,()=>OpenEntry(server),"#F3F7F9",9),7);
             }
-            Add(leftPanel,Box(links),14);
-        }
-        Add(view,TwoColumns(leftPanel,right),14);
+            if(groups!=null)Add(view,TwoColumns(Box(links),groups,1),14);
+            else Add(view,Box(links),14);
+        }else if(groups!=null)Add(view,groups,14);
     }
     static List<Entry> TimelineItems(IEnumerable<Entry> source,int days){
-        return source.Where(e=>!e.Archived&&!e.Account&&e.Days>=0&&e.Days<int.MaxValue&&
-            (days==0||e.Days<=days)).OrderBy(e=>e.Days).ThenBy(e=>e.Name).ToList();
+        return source.Where(e=>DesktopOptions.Eligible(e)&&
+            (days==UpcomingWithOverdue?e.Days<=30:e.Days>=0&&(days==0||e.Days<=days)))
+            .OrderBy(e=>e.Days).ThenBy(e=>e.Name).ToList();
+    }
+    List<Entry> HomeDates(IEnumerable<Entry> active){return TimelineItems(active,horizon);}
+    FrameworkElement DeadlineRow(Entry e){
+        int days=e.Days;
+        var desc=new StackPanel();
+        var title=Line(e.Server?ServerLabel(e):e.Name,14,ink,true);
+        var date=Line(e.Due+"  ·  "+LabelFor(e),12,muted);
+        if(compactHome){date.Width=182;Add(desc,Pair(title,date));}
+        else{Add(desc,title);Add(desc,date,3);}
+        var open=Tile(desc,()=>OpenEntry(e),"Transparent",4);
+        open.ToolTip="查看详情 · "+e.Name;
+        var tools=Row();
+        string tone=days<=0?coral:days<=7?amber:muted;
+        var badge=Box(T(e.TimeLabel,12,tone,true),days<=0?"#FDEDE9":days<=7?"#FFF2E4":"#F4F5F8",5,6);
+        badge.HorizontalAlignment=HorizontalAlignment.Right;
+        Add(tools,new Grid{MinWidth=compactHome?95:0,VerticalAlignment=VerticalAlignment.Center,Children={badge}});
+        bool certificate=e.Kind=="证书";
+        bool verify=certificate&&Book.ValidHost(e.Host);
+        string label=verify?"检查证书":certificate||e.Api?"查看详情":"登记续费";
+        var go=B(label,()=>{
+            if(!Available(e)||Locked)return;
+            if(verify)Query(e);
+            else if(certificate||e.Api)OpenEntry(e);
+            else Edit(e,true);
+        },"Selected",green);
+        go.Padding=Space(9,7,9,7);go.Margin=Space(7);go.VerticalAlignment=VerticalAlignment.Center;
+        go.ToolTip=e.Name+" · "+label+(e.Server?"（仅更新本机账簿）":"");
+        System.Windows.Automation.AutomationProperties.SetName(go,e.Name+" · "+label);
+        Add(tools,go);
+        return HomeLine(Pair(open,tools),compactHome?5:8);
     }
     void Timeline(StackPanel pane,List<Entry> active,Action rebuild){
-        var controls=Row();
-        foreach(int days in new[]{30,90,0}){
-            int span=days;
-            Add(controls,Toggle(days==0?"全部":days+" 天",days==horizon,()=>{horizon=span;offset=0;rebuild();}));
+        Add(pane,TitleRow("近期到期","calendar",SummaryAction("全部待办  ›",()=>Navigate(4))));
+        var controls=new WrapPanel();
+        foreach(int span in new[]{UpcomingWithOverdue,7,30,90,0}){
+            var tab=Toggle(span<0?"含逾期":span==0?"全部":span+" 天",span==horizon,()=>{horizon=span;offset=0;rebuild();});
+            tab.Padding=Space(8,5,8,5);tab.Margin=Space(0,0,4,4);
+            tab.ToolTip=span<0?"已过期和未来 30 天（含今天）":span==0?"所有未过期的日期":"今天至第 "+span+" 天";
+            System.Windows.Automation.AutomationProperties.SetItemStatus(tab,span==horizon?"已选中":"");
+            Add(controls,tab);
         }
-        Add(pane,TitleRow("到期时间轴","calendar",controls));
-        var rows=TimelineItems(active,horizon);
-        const int page=5;
+        Add(pane,controls,10);
+        var rows=HomeDates(active);
+        int page=compactHome?7:4;
         if(offset>=rows.Count)offset=0;
         if(rows.Count==0){
             var later=TimelineItems(active,0).FirstOrDefault();
             var empty=new StackPanel();
-            Add(empty,T(later==null?"没有已排期的资产":"这段时间没有到期项",15,ink,true));
+            Add(empty,T(later==null?"没有即将到期的资产":"这段时间没有到期项",15,ink,true));
             if(later!=null){
                 Add(empty,Line("下一项   "+later.Due+"   "+later.Name,13,muted),7);
-                Add(empty,B("查看全部日期",()=>{horizon=0;offset=0;rebuild();},"#DAF2EA",green),12);
+                Add(empty,B("查看全部日期",()=>{horizon=0;offset=0;rebuild();},"Selected",green),12);
             }else if(active.Any(e=>InSlice(e,Slice.Unknown))){
-                Add(empty,T("补充到期日后，资产会按日期显示在这里。",13,muted),6);
                 Add(empty,B("查看待补日期",()=>Navigate(0,null,null,Slice.Unknown)),12);
-            }else Add(empty,T("设置今天或之后的到期日，即可在这里查看。",13,muted),6);
+            }
             Add(pane,Box(empty,"#F1F6F8",17),14);return;
         }
-        var items=rows.Skip(offset).Take(page).ToList();
-        var near=rows.Count(e=>e.Days<=7);
-        var nextMonth=rows.Count(e=>e.Days>7&&e.Days<=30);
-        var laterCount=rows.Count-near-nextMonth;
-        var distribution=new Grid{Height=6};
-        int index=0;
-        foreach(var bucket in new[]{new{N=near,Color=coral,Label="今天至第 7 天"},new{N=nextMonth,Color="#ECA24F",Label="第 8 至 30 天"},new{N=laterCount,Color=green,Label="30 天以后"}}){
-            if(bucket.N==0)continue;
-            distribution.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(bucket.N,GridUnitType.Star)});
-            var bar=new Border{Background=Paint(bucket.Color),CornerRadius=new CornerRadius(3),Margin=Space(index==0?0:3)};
-            bar.ToolTip=bucket.Label+" · "+bucket.N+" 条";Grid.SetColumn(bar,index++);Add(distribution,bar);
-        }
-        Add(pane,Pair(T("7 天内到期 "+near+" 条",12,near>0?coral:muted,true),T("共 "+rows.Count+" 条",12,muted)),12);
-        Add(pane,distribution,7);
-        for(int i=0;i<items.Count;i++){
-            var e=items[i];
-            string tone=e.Days<=7?coral:e.Days<=30?amber:green;
-            var line=new DockPanel();
-            var date=new StackPanel{Width=54,VerticalAlignment=VerticalAlignment.Center};
-            Add(date,T(e.Due.Substring(5).Replace("-","/"),15,ink,true));
-            Add(date,T(e.Due.Substring(0,4),11,muted),1);
-            Add(line,date);
-            var rail=new Grid{Width=22,Height=56,Margin=Space(0,0,10)};
-            var track=new Border{Background=Paint("#D8E6EB"),Width=2,Margin=Space(0,i==0?28:0,0,i==items.Count-1?28:0)};
-            rail.Children.Add(track);
-            rail.Children.Add(new System.Windows.Shapes.Ellipse{Height=11,Width=11,Fill=Paint(e.Days>7&&e.Days<=30?"#ECA24F":tone),Stroke=Paint("White"),StrokeThickness=1.5});
-            Add(line,rail);
-            var badge=Box(T(e.TimeLabel,12,tone,true),e.Days<=7?"#FDEDE9":e.Days<=30?"#FFF2E4":"#E5F4F0",7,7);
-            badge.VerticalAlignment=VerticalAlignment.Center;DockPanel.SetDock(badge,Dock.Right);Add(line,badge);
-            var desc=new StackPanel{VerticalAlignment=VerticalAlignment.Center,Margin=Space(0,0,8)};
-            Add(desc,Line(e.Server?ServerLabel(e):e.Name,14,ink,true));
-            Add(desc,Line(LabelFor(e)+"   ·   "+(e.Linked?"CertD":Show(e.Provider,"未填服务商")),12,muted),4);
-            Add(line,desc);
-            Add(pane,Tile(line,()=>OpenEntry(e)));
-        }
+        foreach(var e in rows.Skip(offset).Take(page))Add(pane,DeadlineRow(e));
         if(rows.Count>page){
             var buttons=Row();
             var prev=SummaryAction("上一页",()=>{offset-=page;rebuild();});prev.IsEnabled=offset>0;Add(buttons,prev);
             var next=SummaryAction("下一页",()=>{offset+=page;rebuild();});next.IsEnabled=offset+page<rows.Count;next.Margin=Space(7);Add(buttons,next);
-            Add(pane,Pair(T((offset/page+1)+" / "+((rows.Count+page-1)/page),12,muted,true),buttons),5);
+            Add(pane,Pair(T((offset/page+1)+" / "+((rows.Count+page-1)/page)+" 页",12,muted,true),buttons),4);
         }
     }
     void Costs(StackPanel pane,List<Entry> servers,Action rebuild){
@@ -241,19 +256,23 @@ public partial class PortBook {
         Add(controls,Toggle("月均",!yearly,()=>{yearly=false;rebuild();}));
         Add(controls,Toggle("年化",yearly,()=>{yearly=true;rebuild();}));
         Add(pane,TitleRow("服务器费用","card",controls));
-        if(servers.Count==0){Add(pane,T("添加服务器并填写费用及周期后，按币种汇总。",13,muted),12);return;}
         var entries=servers.Select(e=>new{Server=e,Fee=ServerFee.For(e)}).ToList();
         var included=entries.Where(x=>x.Fee.Reason==null).ToList();
-        Add(pane,T("已计入 "+included.Count+" / "+servers.Count+" 台   ·   按币种估算",12,muted),10);
+        var details=SummaryAction(showFees?"收起费用明细":"查看明细及未计入原因",()=>{showFees=!showFees;rebuild();});
+        details.VerticalAlignment=VerticalAlignment.Center;
+        var amounts=new WrapPanel();
         foreach(var group in included.GroupBy(x=>x.Fee.Code).OrderBy(x=>x.Key)){
             decimal sum=group.Sum(x=>yearly?x.Fee.Annual:x.Fee.Monthly);
             var row=Pair(T(group.Key,14,green,true),T(ServerFee.Display(sum),20,ink,true));
-            Add(pane,Box(row,"#F0F5FD",10,8),8);
+            var chip=Box(row,"#F0F5FD",10,8);chip.MinWidth=155;chip.Margin=Space(0,8,10);
+            Add(amounts,chip);
         }
-        if(included.Count==0)Add(pane,T("暂无可汇总的费用",15,ink,true),12);
-        Add(pane,T("按每周期续费金额折算，不换汇。已过期、不续费或信息不全的记录不计入。",12,muted),9);
-        Add(pane,B(showFees?"收起费用明细":"查看明细及未计入原因",()=>{showFees=!showFees;rebuild();},"#E6EFF3",ink),12);
+        var total=T(included.Count==0?"暂无可汇总的费用":"已计入 "+included.Count+" / "+servers.Count+" 台",13,muted);
+        total.Margin=Space(0,8,0,0);
+        Add(amounts,total);
+        Add(pane,Pair(amounts,details),4);
         if(!showFees)return;
+        Add(pane,T("按每周期续费金额折算，不换汇。已过期、不续费或信息不全的记录不计入。",12,muted),9);
         foreach(var item in entries.OrderBy(x=>x.Fee.Reason==null?1:0)){
             var server=item.Server;
             var fee=item.Fee;

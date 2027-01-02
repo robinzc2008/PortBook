@@ -4,14 +4,75 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Automation;
+using System.Windows.Input;
+using System.Collections.Generic;
 
 public partial class PortBook {
     readonly TextBlock pageTitle=Line("",21,ink,true),pageInfo=Line("",12,muted);
     Button quickMenu;
+    readonly TextBox homeSearch=new TextBox();
+    readonly List<Entry> homeMatches=new List<Entry>();
+    readonly List<Border> homeRows=new List<Border>();
+    int homeIndex;
+    FrameworkElement homeField,findButton;
+    FrameworkElement HomeField(){
+        var grid=new Grid{MaxWidth=440,HorizontalAlignment=HorizontalAlignment.Stretch,Margin=Space(16,0,14)};
+        homeSearch.Padding=Space(32,8,32,8);
+        AutomationProperties.SetName(homeSearch,"搜索全部资产");
+        Add(grid,homeSearch);
+        var glass=OverviewIcon("search",muted,15);glass.Margin=Space(10);
+        glass.HorizontalAlignment=HorizontalAlignment.Left;glass.IsHitTestVisible=false;Add(grid,glass);
+        var prompt=Line("搜索全部资产   Ctrl + F",13,muted);
+        prompt.Margin=Space(34,0,5);prompt.IsHitTestVisible=false;Add(grid,prompt);
+        var clear=B("×",()=>{homeSearch.Clear();homeSearch.Focus();},"Transparent",muted);
+        clear.HorizontalAlignment=HorizontalAlignment.Right;clear.Visibility=Visibility.Collapsed;
+        clear.Margin=Space(0,0,4);clear.Padding=Space(8,3,8,3);clear.FontSize=17;
+        AutomationProperties.SetName(clear,"清空首页搜索");Add(grid,clear);
+        homeSearch.TextChanged+=(s,a)=>{
+            bool empty=homeSearch.Text.Length==0;
+            clear.Visibility=empty?Visibility.Collapsed:Visibility.Visible;
+            prompt.Visibility=empty?Visibility.Visible:Visibility.Collapsed;
+            if(!navigating&&filter==Home&&!Locked)Refresh();
+        };
+        homeSearch.PreviewKeyDown+=(s,a)=>{
+            if(Locked||Keyboard.Modifiers!=ModifierKeys.None||homeMatches.Count==0)return;
+            if(a.Key==Key.Enter){
+                if(!a.IsRepeat)OpenEntry(homeMatches[homeIndex]);
+                a.Handled=true;
+            }else if(a.Key==Key.Up||a.Key==Key.Down){
+                MoveHomeSelection(a.Key==Key.Up?-1:1);a.Handled=true;
+            }
+        };
+        return grid;
+    }
+    void MoveHomeSelection(int delta){
+        if(homeRows.Count==0)return;
+        homeRows[homeIndex].Background=Paint("Transparent");
+        homeIndex=Math.Max(0,Math.Min(homeRows.Count-1,homeIndex+delta));
+        homeRows[homeIndex].Background=Paint("Selected");
+        homeRows[homeIndex].BringIntoView();
+    }
+    bool ShowHomeResults(List<Entry> active){
+        homeMatches.Clear();homeRows.Clear();homeIndex=0;
+        var words=homeSearch.Text.Split((char[])null,StringSplitOptions.RemoveEmptyEntries);
+        if(words.Length==0)return false;
+        homeMatches.AddRange(active.Where(e=>words.All(w=>MatchesSearch(e,w))).OrderBy(e=>e.Name));
+        var pane=new StackPanel();
+        Add(pane,Pair(T("搜索结果   "+homeMatches.Count,16,ink,true),
+            SummaryAction("返回概览  Esc",()=>{homeSearch.Clear();homeSearch.Focus();})));
+        if(homeMatches.Count==0)Add(pane,T("没找到匹配的资产。试试名称、域名、账号或标签。",14,muted),14);
+        else Add(pane,T("↑ ↓ 选择    Enter 查看详情    Esc 返回",12,muted),6);
+        foreach(var e in homeMatches){
+            var row=Box(ShortcutCard(e),homeRows.Count==0?"Selected":"Transparent",5,8);
+            homeRows.Add(row);Add(pane,row,3);
+        }
+        Add(view,Box(pane));return true;
+    }
     FrameworkElement Toolbar(){
         var title=new StackPanel();Add(title,pageTitle);Add(title,pageInfo,2);
         var actions=Row();actions.VerticalAlignment=VerticalAlignment.Center;
         var find=Tile(Symbol("search","搜索   Ctrl + F",muted),FindRecords,"#EDF0F5",10);
+        findButton=find;
         find.ToolTip="搜索当前目录，首页搜索全部资产";
         AutomationProperties.SetName(find,"搜索");Add(actions,find);
         quickMenu=Tile(Symbol("bolt","快捷操作",ink),OpenQuickMenu,"#EDF0F5",10);
@@ -20,7 +81,12 @@ public partial class PortBook {
         var create=Tile(Symbol("plus","新增资产","White"),NewRecord,green,10);
         create.Margin=Space(9);create.ToolTip="新增记录   Ctrl + N";
         AutomationProperties.SetName(create,"新增资产");Add(actions,create);
-        var strip=Pair(title,actions);strip.Margin=Space(23,11,26,11);
+        homeField=HomeField();
+        var strip=new DockPanel();
+        DockPanel.SetDock(title,Dock.Left);
+        DockPanel.SetDock(actions,Dock.Right);
+        Add(strip,title);Add(strip,actions);Add(strip,homeField);
+        strip.Margin=Space(23,11,26,11);
         var bar=Box(strip,"#FCFCFE",0,0);
         bar.BorderThickness=Space(0,0,0,1);bar.BorderBrush=Paint("#E2E5ED");
         return bar;

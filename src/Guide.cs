@@ -98,7 +98,7 @@ public partial class PortBook {
                     Add(body,GuideChoice("key","保存网站或应用账号","填写登录地址、用户名和密码。以后可以按网站名查找。","添加账号",
                         ()=>exit(()=>EditAccount(null))),10);
                 }else{
-                    Add(body,GuideChoice("grid","从首页看近期安排","点击时间轴查看到期详情，打开「待处理」核对提醒。","看概览",
+                    Add(body,GuideChoice("grid","从首页看近期安排","在「近期到期」登记续费或检查证书。可在设置中心切换首页布局。","看概览",
                         ()=>exit(()=>Navigate(Home))),10);
                     Add(body,GuideChoice("key","找回登录资料","在账号列表查看哪些密码已录入。点击记录查看登录地址和账号详情。","看账号",
                         ()=>exit(()=>Navigate(Accounts))),10);

@@ -800,6 +800,9 @@ public partial class PortBook {
             check(((SolidColorBrush)field.Background).Color==Appearance.Brush("Field").Color&&
                 ((SolidColorBrush)app.search.Foreground).Color==Appearance.Brush("Text").Color,"existing search field and text update on live theme change");
             check(app.search.Text=="开发"&&app.chosen==e.Id,"theme preview keeps search and selection");
+            app.Navigate(Home);app.UpdateLayout();
+            var homeField=(Border)app.homeSearch.Template.FindName("Field",app.homeSearch);
+            check(((SolidColorBrush)homeField.Background).Color==Appearance.Brush("Field").Color,"live dark home search field");
             next.Dialog.Close();
             Appearance.Apply(0,0,false);app.UpdateLayout();
             check(((SolidColorBrush)field.Background).Color==Appearance.Brush("Field").Color,"revert visible controls");
@@ -826,6 +829,9 @@ public partial class PortBook {
         frame.SetValue(System.Windows.Documents.TextElement.FontFamilyProperty,app.FontFamily);
         Action<string> render=name=>Tests.Render(frame,Path.Combine(AppDomain.CurrentDomain.BaseDirectory,name+".png"),588,640);
         render("appearance");
+        check(!original.CompactHome&&!panel.compactHome,"older preferences default to split layout");
+        choose("紧凑清单");
+        check(panel.compactHome&&!store.Current.CompactHome,"selecting a layout does not write preferences");
         choose("深色");choose("紫罗兰");panel.reduce.IsChecked=true;
         check(Appearance.Dark&&Appearance.Hue==2&&!Appearance.CanAnimate&&
             originalColor!=((SolidColorBrush)oldCanvas).Color,"live preview updates existing controls");
@@ -835,9 +841,11 @@ public partial class PortBook {
         choose("启动与提醒");render("reminders-dark");choose("外观");
         choose("保存设置");
         var saved=new DesktopStore(path).Current;
+        check(saved.CompactHome,"compact layout persists on restart");
         check(saved.Mode==1&&saved.Hue==2&&saved.ReduceMotion&&saved.KeepInTray&&saved.Days==14&&saved.Minutes==546,"appearance survives restart with prior preferences");
         choose("跟随系统");check(Appearance.Mode==2&&Appearance.Dark==Appearance.SystemDark(),"system appearance");
         choose("恢复默认外观");
+        check(!panel.compactHome,"reset restores split layout");
         check(!Appearance.Dark&&Appearance.Hue==0&&!Appearance.Reduced,"defaults");
         Appearance.Apply(saved);
         check(Appearance.Dark&&Appearance.Hue==2,"restore stored theme");
@@ -1009,6 +1017,12 @@ public partial class PortBook {
         check(Equals(restart.QuickAction(held).ToolTip,"查看详情"),"no SSH shortcut on hold");
         click(restart.QuickAction(api));
         check(restart.filter==3&&restart.chosen==api.Id&&restart.shortcuts.Resolve(book,false).First()==api,"safe action opens right record");
+        restart.Navigate(Home);
+        var routed=book.Items.Single(e=>e.Id==server.Id);
+        routed.TailName="lab";routed.Key="fixture";routed.Hosts="fixture";
+        bool selectedBeforeConnect=false;
+        click(restart.QuickAction(routed,false,e=>selectedBeforeConnect=restart.chosen==e.Id&&restart.filter==1));
+        check(selectedBeforeConnect,"automatic SSH needs the right selection before route detection");
         for(int i=0;i<14;i++){
             var item=new Entry{Id="new-"+i,Name="sample",Kind="API"};book.Items.Add(item);restart.Visit(item);
         }
@@ -1055,12 +1069,20 @@ public partial class PortBook {
             (x.Content is DependencyObject&&Tests.Find<TextBlock>((DependencyObject)x.Content).Any(y=>y.Text==label)))
             .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         check(app.filter==Home&&app.left.Visibility==Visibility.Collapsed&&!has("隐藏记录")&&!has("private-note"),"homepage default and privacy");
+        check(has("常用入口")&&has("近期到期"),"homepage should pair shortcuts with due items");
+        check(app.HomeDates(book.VisibleItems).SequenceEqual(new[]{expired,front,storage,api,cert,backup}),"default includes overdue and day 30");
+        click("7 天");
+        check(app.HomeDates(book.VisibleItems).SequenceEqual(new[]{front,storage}),"seven day filter includes today through day seven only");
+        click("30 天");
+        check(app.HomeDates(book.VisibleItems).Count==5,"month filter excludes expired");
+        click("含逾期");
         check(has("108.00")&&has("5.00")&&has("CNY")&&has("USD"),"currency groups and totals");
         var grid=(Grid)app.Content;app.Content=null;grid.Background=app.Background;
         grid.SetValue(System.Windows.Documents.TextElement.FontFamilyProperty,app.FontFamily);
         Tests.Render(grid,Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"overview.png"),1170,780);
         account.Host="https://example.org/";
         app.StarEntry(cert);app.StarEntry(account);app.StarEntry(front);
+        front.Portal="https://example.net/";
         app.Visit(storage);app.Visit(account);app.Refresh();
         Tests.Render(grid,Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"favorites.png"),1200,830);
         app.organization.Assign(front,"个人项目","生产环境，博客");
@@ -1070,8 +1092,25 @@ public partial class PortBook {
         app.organization.Assign(standby,"开发环境","测试");
         app.Refresh();
         Tests.Render(grid,Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"groups.png"),1200,840);
+        var edit=app.AssetEditor(front,true);
+        Tests.Find<TextBox>(edit).Single(x=>x.Text==front.Due).Text=day(365);
+        Tests.Find<Button>(edit).Single(x=>Equals(x.Content,"保存记录")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        check(app.filter==Home&&!app.HomeDates(book.VisibleItems).Any(x=>x.Id==front.Id)&&
+            app.status.Text.Contains("剩余 365 天"),"home renewal updates date without navigation");
+        click("撤销登记");
+        check(book.Items.Single(x=>x.Id==front.Id).Days==0,"undo renewal restores original date");
+        front=book.Items.Single(x=>x.Id==front.Id);
+        app.status.Text="本机账簿    ·    Ctrl + F 搜索    ·    Ctrl + N 新增";
+        app.SetCompactHome(true);
+        check(app.compactHome&&has("近期到期")&&app.HomeDates(book.VisibleItems).Count==6,"compact uses the same deadlines");
+        Tests.Render(grid,Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"compact.png"),1200,810);
+        Tests.Render(grid,Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"compact-small.png"),940,620);
+        app.SetCompactHome(false);
         Appearance.Apply(1,2,false);
-        Tests.Render(grid,Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"overview-dark.png"),1200,840);
+        var darkHome=new PortBook(book);
+        var darkGrid=(Grid)darkHome.Content;darkHome.Content=null;darkGrid.Background=darkHome.Background;
+        darkGrid.SetValue(System.Windows.Documents.TextElement.FontFamilyProperty,darkHome.FontFamily);
+        Tests.Render(darkGrid,Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"overview-dark.png"),1200,840);
         Appearance.Apply(0,1,false);
         Tests.Render(grid,Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"overview-jade.png"),1200,840);
         Appearance.Apply(0,0,false);
@@ -1092,7 +1131,7 @@ public partial class PortBook {
         click("查看明细及未计入原因");
         check(has("已标记不续费")&&has("请明确金额和币种，如 120 元或 USD 15"),"fee details");
         click("90 天");click("下一页");
-        check(app.offset==5&&has("临时节点"),"timeline pagination");
+        check(app.offset==4&&has("临时节点"),"timeline pagination");
         click("上一页");
         Tests.Render(grid,Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"overview-narrow.png"),940,620);
         click("网站证书");
@@ -1114,10 +1153,39 @@ public partial class PortBook {
         var sameDay=front.Copy();sameDay.Id="same";sameDay.Name="当天另一项";
         check(TimelineItems(new[]{front,sameDay,storage},30).Take(2).All(x=>x.Days==0),"same-day deadlines");
         app.Navigate(Home);app.FindRecords();
-        check(app.filter==0&&app.left.Visibility==Visibility.Visible,"search opens catalog");
+        check(app.filter==Home&&app.left.Visibility==Visibility.Collapsed,"search stays on homepage");
+        app.homeSearch.Text="博客 生产环境";
+        check(app.homeMatches.SequenceEqual(new[]{front}),"home combines name and tag");
+        app.homeSearch.Text="private-note";
+        check(app.homeMatches.Count==0,"notes excluded from home search");
+        app.homeSearch.Text="隐藏记录";
+        check(app.homeMatches.Count==0,"archives excluded from home search");
+        app.homeSearch.Text="开发环境";
+        var historyBefore=app.shortcuts.Resolve(book,false).ToArray();
+        app.MoveHomeSelection(1);
+        check(app.homeIndex==1&&app.shortcuts.Resolve(book,false).SequenceEqual(historyBefore),"search preview does not write history");
+        app.MoveHomeSelection(1);
+        check(app.homeIndex==1,"end of search results");
+        Tests.Render(grid,Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"home-search.png"),940,620);
+        app.Navigate(1);
+        check(app.homeSearch.Text==""&&app.homeMatches.Count==0,"leave search without hidden matches");
+        app.Navigate(Home);
+        check(app.homeSearch.Text==""&&has("常用入口"),"home restores layout");
+        var newFront=front.Copy();newFront.Due=day(60);
+        app.RegisterRenewal(front,newFront);
+        var edited=newFront.Copy();edited.Due=day(80);
+        book.Put(edited);app.UndoRenewal();
+        check(book.Items.Contains(edited),"do not undo over a later edit");
+        app.Navigate(1);app.Navigate(Home);
+        check(app.renewed==null,"navigation expires undo");
+        app.homeSearch.Text="网站证书";
+        book.ShowCertificates(false);app.Refresh();
+        check(!app.homeMatches.Contains(cert),"hide certificate while searching");
+        app.homeSearch.Clear();
+        var beforeNavigation=File.ReadAllBytes(book.PathName);
         book.Items.Clear();book.Items.Add(cert);book.ShowCertificates(false);app.Navigate(Home);
         check(!has("网站证书")&&has("当前没有可显示的资产"),"hidden only");
         book.Items.Add(archived);app.Refresh();click("查看已归档记录");
-        check(app.chosen==archived.Id&&!File.Exists(book.PathName),"archived only, no data changes");
+        check(app.chosen==archived.Id&&File.ReadAllBytes(book.PathName).SequenceEqual(beforeNavigation),"archived only, no data changes");
     }
 }

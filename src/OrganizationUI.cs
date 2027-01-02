@@ -198,10 +198,10 @@ public partial class PortBook {
         footer.HorizontalAlignment=HorizontalAlignment.Right;
         return dialog;
     }
-    void GroupOverview(Panel parent,List<Entry> entries){
+    FrameworkElement GroupOverview(List<Entry> entries){
         var groups=entries.GroupBy(e=>organization.Get(e).Group,StringComparer.OrdinalIgnoreCase)
             .OrderBy(g=>g.Key.Length==0).ThenByDescending(g=>g.Count()).ThenBy(g=>g.Key).ToList();
-        if(!groups.Any(g=>g.Key.Length>0))return;
+        if(!groups.Any(g=>g.Key.Length>0))return null;
         var pane=new StackPanel();
         Add(pane,TitleRow("资产分组","folder",SummaryAction("全部分组",()=>{
             Navigate(0);FilterDialog(entries).ShowDialog();
@@ -211,6 +211,6 @@ public partial class PortBook {
             var row=Pair(Line(GroupName(name),13,ink,true),T(g.Count()+" 条  ›",13,green,true));
             Add(pane,Tile(row,()=>{Navigate(0);ApplyLabels(name,new string[0]);},"#F3F6FC",10),8);
         }
-        Add(parent,Box(pane),14);
+        return Box(pane);
     }
 }

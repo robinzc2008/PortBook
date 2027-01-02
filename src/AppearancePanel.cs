@@ -9,6 +9,19 @@ public partial class PortBook {
     internal sealed partial class DesktopPanel {
         internal int mode,hue;
         internal CheckBox reduce;
+        internal bool compactHome;
+        readonly UniformGrid layouts=new UniformGrid{Columns=2};
+        void ChooseLayout(bool compact){
+            compactHome=compact;
+            foreach(Button b in layouts.Children){
+                bool active=(bool)b.Tag==compact;
+                b.Background=Paint(active?"Selected":"#F4F5F8");
+                b.Foreground=Paint(active?green:muted);
+                b.FontWeight=active?FontWeights.SemiBold:FontWeights.Normal;
+                b.Content=(active?"✓  ":"")+AutomationProperties.GetName(b);
+                AutomationProperties.SetItemStatus(b,active?"已选中":"未选中");
+            }
+        }
         readonly StackPanel appearance=new StackPanel();
         readonly UniformGrid modes=new UniformGrid{Columns=3},colors=new UniformGrid{Columns=5};
         readonly ScrollViewer page=Scroll(null);
@@ -47,11 +60,24 @@ public partial class PortBook {
             DockPanel.SetDock(bar,Dock.Top);Add(Root,bar);Add(Root,page);
             mode=value.Mode>=0&&value.Mode<Appearance.Modes.Length?value.Mode:0;
             hue=value.Hue>=0&&value.Hue<Appearance.Names.Length?value.Hue:0;
+            var home=new StackPanel();
+            Add(home,Symbol("layers","首页布局",ink,15));
+            foreach(bool compact in new[]{false,true}){
+                string label=compact?"紧凑清单":"双栏概览";
+                var button=B(label,()=>ChooseLayout(compact));
+                button.Tag=compact;button.Margin=compact?Space(4):Space(0,0,4);
+                AutomationProperties.SetName(button,label);
+                Add(layouts,button);
+            }
+            ChooseLayout(value.CompactHome);
+            Add(home,layouts,9);
+            Add(home,Note("双栏并排显示常用入口和到期事项。紧凑模式把常用入口放在清单上方。保存后生效。"),6);
+            Add(appearance,Box(home,"White",14,14));
             var pane=new StackPanel();
             Add(pane,Symbol("palette","外观模式",ink,15));
             Add(pane,modes,12);
             Add(pane,description,10);
-            Add(appearance,Box(pane,"White",16,14));
+            Add(appearance,Box(pane,"White",16,14),12);
             var palette=new StackPanel();
             Add(palette,Pair(Symbol("grid","强调色",ink,15),T("用于按钮、选中项和概览",12,muted)));
             Add(palette,colors,10);
@@ -63,9 +89,9 @@ public partial class PortBook {
             Add(motion,Note("关闭页面切换的淡入效果。系统停用动画时，应用也会自动停用。"),6);
             Add(appearance,Box(motion,"White",16,14),12);
             var reset=B("恢复默认外观",()=>{
-                mode=0;hue=0;reduce.IsChecked=false;PreviewStyle();
+                mode=0;hue=0;reduce.IsChecked=false;ChooseLayout(false);PreviewStyle();
             },"Transparent",green);reset.Margin=Space();reset.Padding=Space(6,5,6,5);
-            Add(appearance,Pair(Note("即时预览 · 取消或关闭可恢复原设置"),reset),9);
+            Add(appearance,Pair(Note("主题即时预览 · 取消可恢复"),reset),9);
             DrawStyle();
             Tab(true);
         }

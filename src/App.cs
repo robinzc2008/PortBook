@@ -86,6 +86,7 @@ public partial class PortBook : Window {
             }
             if(a.Key==Key.Escape){
                 if(exposed!=null)HidePassword();
+                else if(filter==Home&&homeSearch.Text.Length>0){homeSearch.Clear();homeSearch.Focus();a.Handled=true;}
                 else if(search.IsKeyboardFocused)search.Clear();
             }
             if(a.Key==Key.F&&Keyboard.Modifiers==ModifierKeys.Control){
@@ -202,6 +203,8 @@ public partial class PortBook : Window {
         HidePassword();
         nav.Children.Clear();list.Children.Clear();view.Children.Clear();scroll.ScrollToTop();
         bool home=filter==Home;
+        homeField.Visibility=home?Visibility.Visible:Visibility.Collapsed;
+        findButton.Visibility=home?Visibility.Collapsed:Visibility.Visible;
         pageTitle.Text=filter==3?"AI 与 API":filters[filter];
         pageInfo.Text=home?DateTime.Today.ToString("M 月 d 日  dddd",CultureInfo.GetCultureInfo("zh-CN")):"本机账簿";
         left.Visibility=home?Visibility.Collapsed:Visibility.Visible;
@@ -394,7 +397,8 @@ public partial class PortBook : Window {
         book.Put(e);
         if(editing){chosen=e.Id;Refresh();}
         else Navigate(e.Account?Accounts:Matches(e,filter)?filter:0,e.Id);
-        status.Text="已保存「"+e.Name+"」"+(chosen==e.Id?" · "+DateTime.Now.ToString("HH:mm"):" · 已移出当前列表");
+        status.Text="已保存「"+e.Name+"」"+(filter==Home?" · "+e.TimeLabel:
+            chosen==e.Id?" · "+DateTime.Now.ToString("HH:mm"):" · 已移出当前列表");
     }
     static bool Confirm(string message){return MessageBox.Show(message,"PortBook",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes;}
     void Login(Entry e){
@@ -526,6 +530,7 @@ public partial class PortBook : Window {
             };vis();
         }
         Add(form,FormSection("到期与续费","calendar"),renewal?0:18);
+        if(renewal)Add(form,Line(e.Name+"   ·   仅更新本机记录，不会扣款",13,muted,true),9);
         field(form,"provider","服务商或签发管理方",e.ProviderLabel());
         field(form,"due","到期日 · yyyy-MM-dd（未知留空）",e.Due);
         var never=new CheckBox{Content="无固定到期日",IsChecked=e.NoDue};
@@ -587,7 +592,10 @@ public partial class PortBook : Window {
                 }
             }
             if(Locked)return;
-            Save(n);edits.Finish();
+            if(renewal&&filter==Home&&original!=null&&original.Server)
+                RegisterRenewal(original,n);
+            else Save(n);
+            edits.Finish();
         },green,"White");
         EditorFooter(bottom,save,dialog);
         dialog.Loaded+=(s,a)=>fields[renewal?"due":"name"].Focus();

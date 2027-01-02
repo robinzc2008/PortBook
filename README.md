@@ -1,16 +1,18 @@
-# PortBook · v1.1.0
+# PortBook · v1.2.0
 
 [GNU GPL v3.0](LICENSE) · `GPL-3.0-only` · [授权与源码](#license)
 
-**[下载 PortBook.exe · Windows x64](https://github.com/robinzc2008/PortBook/releases/download/v1.1.0/PortBook.exe)**　·　[发布说明](https://github.com/robinzc2008/PortBook/releases/tag/v1.1.0)　·　[SHA-256 校验文件](https://github.com/robinzc2008/PortBook/releases/download/v1.1.0/PortBook.exe.sha256)
+**[下载已发布版 PortBook.exe · Windows x64](https://github.com/robinzc2008/PortBook/releases/latest/download/PortBook.exe)**　·　[发布说明](https://github.com/robinzc2008/PortBook/releases/latest)　·　[SHA-256 校验文件](https://github.com/robinzc2008/PortBook/releases/latest/download/PortBook.exe.sha256)
+
+下载链接指向 GitHub 最新正式版。请在发布页核对版本号，若要使用本页所述的 v1.2.0 功能，请使用 v1.2.0 或[从源码构建](#build)。
 
 **把服务器、网站账号、API 密钥和证书放进同一本 Windows 本地账簿。** 打开首页就能看到下一笔续费、待补的资料和常用服务。没有服务器也可以单独记账号或 API。
 
 [快速上手](#start) · [管理账号与密钥](#accounts) · [日常管理](#daily) · [到期提醒](#reminders) · [服务同步](#services) · [安全设置](#security) · [备份与换机](#transfer) · [常见问题](#faq) · [源码构建](#build) · [版本记录](CHANGELOG.md)
 
-![深色资产概览，左侧为分类，中间显示收藏和到期时间轴，右侧是待处理事项和资产分组](https://raw.githubusercontent.com/robinzc2008/PortBook/b81372fb930edbf80ce082668c51e7293495a8d7/overview-dark.png)
+![双栏概览，左边显示常用入口，右边直接登记续费，下方按币种汇总费用](https://raw.githubusercontent.com/robinzc2008/PortBook/f5618e512e83da801f1be6622f9d72a57f07be7b/overview-dark.png)
 
-*示例账簿里有 9 条在用资产，5 条在 30 天内到期。点击时间轴里的「博客主站」，即可查看续费资料。本文配图由 v1.1.0 的模拟数据生成，各场景的记录数量和日期可能不同。*
+*示例账簿里有 9 条在用资产，5 条在 30 天内到期。点击「博客主站」查看详情，或直接点击「登记续费」。文中使用 v1.2.0 和 v1.1.0 的模拟数据，各场景的记录数量和日期可能不同。*
 
 > [!IMPORTANT]
 > 账簿与当前 Windows 账户关联。**便携备份不包含密码、API 密钥、SSH 私钥和备注**。请另行保管这些资料。换机前先读[换机顺序](#transfer)，确认新电脑能用后再处理旧电脑。
@@ -20,17 +22,17 @@
 
 **环境**　Windows 11 x64、.NET Framework 4.8、已配置的 Windows Hello。手动建档无需 NAS、Docker 或云服务账号。
 
-- **直接运行 Windows 版**　[下载 PortBook.exe](https://github.com/robinzc2008/PortBook/releases/download/v1.1.0/PortBook.exe)，保存到固定目录，无需安装或解压。v1.1.0 未做代码签名，Windows 可能提示发布者未知。在文件所在目录打开 PowerShell，运行 `Get-FileHash .\PortBook.exe -Algorithm SHA256`，与[发布说明](https://github.com/robinzc2008/PortBook/releases/tag/v1.1.0)中的结果核对。确认来源可信、结果一致后再双击启动。
+- **直接运行 Windows 版**　[下载 PortBook.exe](https://github.com/robinzc2008/PortBook/releases/latest/download/PortBook.exe)，保存到固定目录，无需安装或解压。v1.2.0 未做代码签名，Windows 可能提示发布者未知。在文件所在目录打开 PowerShell，运行 `Get-FileHash .\PortBook.exe -Algorithm SHA256`，与[发布说明](https://github.com/robinzc2008/PortBook/releases/latest)中的结果核对。确认来源可信、结果一致后再双击启动。
 - **从 GitHub 获取源码**　GitHub 的 **Code → Download ZIP** 提供源代码。解压后按[源码构建](#build)生成程序。只运行编译好的程序，电脑上无需安装 Python。
-- **从通用版 v0.9 或 v1.0 升级**　保存编辑，右键托盘图标选择「完全退出」，在原目录替换程序。用同一个 Windows 账户打开，已有记录和外观设置会保留。升级本身不会打开新增的安全选项。
+- **从通用版 v0.9、v1.0 或 v1.1 升级**　保存编辑，右键托盘图标选择「完全退出」，在原目录替换程序。用同一个 Windows 账户打开，已有记录和外观设置会保留。升级本身不会打开新增的安全选项。
 
 启动后用这台电脑的 PIN、指纹或人脸解锁。首次进入空账簿会显示以下指引。选择一张卡片即可开始，按 Esc 跳过。以后在主窗口按 **F1** 可以重看。
 
-![新手指引中的添加服务器、添加账号和备份与换机入口](https://raw.githubusercontent.com/robinzc2008/PortBook/b81372fb930edbf80ce082668c51e7293495a8d7/guide.png)
+![新手指引中的添加服务器、添加账号和备份与换机入口](https://raw.githubusercontent.com/robinzc2008/PortBook/f5618e512e83da801f1be6622f9d72a57f07be7b/guide.png)
 
 | 想做的事 | 从这里开始 | 做完后能看到什么 |
 | --- | --- | --- |
-| 先记一台云服务器的续费时间 | [新增资产 → 服务器](#server) | 首页时间轴和月均费用 |
+| 先记一台云服务器的续费时间 | [新增资产 → 服务器](#server) | 近期到期和月均费用 |
 | 保存网站、容器账号 | [账号密码 → 新增资产](#accounts) | 登录需求、密码录入状态和验证结果 |
 | 记录 AI 接口 | [AI 与 API → 新增资产](#api) | 接口地址、密钥保存状态和到期日 |
 | 核对网站证书 | [显示网站证书 → 证书](#certificates) | 站点实际到期日，或关联的 CertD 状态 |
@@ -57,7 +59,7 @@
 
 | 新增时先填基本资料 | 后续可在详情点击「更新续费信息」 |
 | --- | --- |
-| ![新增服务器表单中的名称、主机地址、SSH 用户名、端口和私钥位置](https://raw.githubusercontent.com/robinzc2008/PortBook/b81372fb930edbf80ce082668c51e7293495a8d7/asset-editor.png) | ![示例云服务器年费 120 元，折算每月 10 元](https://raw.githubusercontent.com/robinzc2008/PortBook/b81372fb930edbf80ce082668c51e7293495a8d7/renewal.png) |
+| ![新增服务器表单中的名称、主机地址、SSH 用户名、端口和私钥位置](https://raw.githubusercontent.com/robinzc2008/PortBook/f5618e512e83da801f1be6622f9d72a57f07be7b/asset-editor.png) | ![示例云服务器年费 120 元，折算每月 10 元](https://raw.githubusercontent.com/robinzc2008/PortBook/f5618e512e83da801f1be6622f9d72a57f07be7b/renewal.png) |
 
 **到期日怎么选？** 点「选日期」，选中后点「使用所选日期」。续费后手动更新到期日，提醒会采用新日期。「续费方式」只作记录，PortBook 不会代扣或自动续费。
 
@@ -78,7 +80,7 @@
 3. 在「登录需求」选需密码、无需密码或待确认。密码可稍后补充。保存只更新本机记录，不会修改网站密码。
 4. 回到详情，点击 **打开网站**。需要查看密码时确认显示，15 秒后自动隐藏，按 Esc 或切换窗口也会隐藏。编辑时密码框留空会保留旧值。
 
-![新增账号窗口，可设置登录需求、账号、密码和登录地址](https://raw.githubusercontent.com/robinzc2008/PortBook/b81372fb930edbf80ce082668c51e7293495a8d7/account-editor.png)
+![新增账号窗口，可设置登录需求、账号、密码和登录地址](https://raw.githubusercontent.com/robinzc2008/PortBook/f5618e512e83da801f1be6622f9d72a57f07be7b/account-editor.png)
 
 ### 如何区分「需要密码」「已录入」「已验证」
 
@@ -90,7 +92,7 @@
 
 **检查站点** 只检查 HTTPS 访问结果，不会拿密码自动登录。浏览器已经登录，也不能据此确认保存的密码仍有效。
 
-![在账号密码目录搜索开发和 demo，点击待补密码筛选出站点管理](https://raw.githubusercontent.com/robinzc2008/PortBook/b81372fb930edbf80ce082668c51e7293495a8d7/catalog.png)
+![在账号密码目录搜索开发和 demo，点击待补密码筛选出站点管理](https://raw.githubusercontent.com/robinzc2008/PortBook/f5618e512e83da801f1be6622f9d72a57f07be7b/catalog.png)
 
 *图中在「开发环境」的关联账号中搜索 `开发 demo`，再点「待补密码」，两条匹配记录只剩一条。补齐密码后该条会退出筛选。点「清除筛选」可再次找到它。*
 
@@ -104,13 +106,29 @@
 <a name="daily"></a>
 ## 4. 日常管理
 
-**收藏常用入口。** 在「博客主站」详情按 **Ctrl + D**，再回到首页查看「我的收藏」。点击名称打开详情，点击右侧图标可执行对应快捷操作。若要预览搜索结果，使用上下方向键即可，不会新增最近访问记录。
+### 选择首页布局
+
+按 **Ctrl + ,** 打开 **设置中心 → 外观 → 首页布局**，选择布局并点 **保存设置**。布局偏好只保存在这台电脑上，取消或关闭不会改变原布局。空账簿会先显示建档入口，添加记录后即可使用以下布局。
+
+- **双栏概览（默认）**　左边切换「我的收藏」与「最近访问」，右边查看到期日和下一步操作。适合经常连接服务器、打开网站并关注续费的人。
+- **紧凑清单**　常用资产横向排列，到期事项占满下方宽度。点击资产名打开详情，右侧小图标执行快捷操作。悬停可查看操作名称。
+
+![紧凑清单将常用入口放在一行，下方显示到期记录](https://raw.githubusercontent.com/robinzc2008/PortBook/f5618e512e83da801f1be6622f9d72a57f07be7b/compact.png)
+
+**直接登记续费。** 在服务商处完成续费后，在「近期到期」点击对应服务器的「登记续费」，确认名称、到期日、金额和周期后保存。只更新本机记录，不向服务商付款。可以在首页撤销最近一次登记，离开首页或记录再次变更后，撤销入口失效。证书可直接检查 HTTPS，API 的有效期请在详情中编辑。
+
+**在首页找资产。** 按 Ctrl + F，输入名称、地址、账号、分组或标签，空格分隔的关键词需同时匹配。用 ↑ ↓ 选择，Enter 打开详情，Esc 清空搜索返回概览。搜索不读取密码、API 密钥或备注。进入分类后 Ctrl + F 仍只查当前目录。
+
+![首页搜索开发环境，使用方向键选择结果](https://raw.githubusercontent.com/robinzc2008/PortBook/f5618e512e83da801f1be6622f9d72a57f07be7b/home-search.png)
+
+
+**收藏常用入口。** 在「博客主站」详情按 **Ctrl + D**，再回到首页查看「我的收藏」。点击名称打开详情，点击右侧按钮可执行对应快捷操作。若要预览搜索结果，使用上下方向键即可，不会新增最近访问记录。
 
 **按项目筛选。** 在详情按 **Ctrl + G**，分组填「个人项目」，标签填「博客，生产环境，Web」。保存后，在目录点击「筛选分组」，选择「个人项目」并同时勾选「博客」和「生产环境」。确认底部的匹配数量，再点「应用筛选」。
 
 | 第一步 · 给一条资产设置分组和标签 | 第二步 · 在当前目录组合筛选 |
 | --- | --- |
-| ![给博客主站设置个人项目分组和三个标签](https://raw.githubusercontent.com/robinzc2008/PortBook/b81372fb930edbf80ce082668c51e7293495a8d7/organize.png) | ![按个人项目、博客和生产环境筛选，找到一条记录](https://raw.githubusercontent.com/robinzc2008/PortBook/b81372fb930edbf80ce082668c51e7293495a8d7/label-filter.png) |
+| ![给博客主站设置个人项目分组和三个标签](https://raw.githubusercontent.com/robinzc2008/PortBook/f5618e512e83da801f1be6622f9d72a57f07be7b/organize.png) | ![按个人项目、博客和生产环境筛选，找到一条记录](https://raw.githubusercontent.com/robinzc2008/PortBook/f5618e512e83da801f1be6622f9d72a57f07be7b/label-filter.png) |
 
 **暂停管理一项服务。** 在详情底部点「归档」。要重新纳入统计，打开左侧「已归档」，选中记录后点「恢复记录」。归档只改变账簿中的状态，不会停止容器、取消订阅或撤销服务器授权。
 
@@ -119,8 +137,8 @@
 
 解锁后默认打开首页。首页从本机账簿读取数据，不会自动连接服务器。左侧「全部资产」仍可打开原来的目录。空账簿会显示手动建档和已有电脑授权入口。
 
-- **到期时间轴** 可以切换 30 天、90 天或所有未来日期，包含今天和最后一天。每页最多 5 条，点记录进入详情。已过期和日期未知的资产可从右侧「待处理」中查看。
-- **待处理** 按到期、待核验主机、CertD 异常和缺少日期等原因列出。一个资产可有多项提醒，「查看全部」按资产去重。隐藏证书与归档记录不计入。证书状态取自上次手动同步。
+- **近期到期** 默认「含逾期」，列出已过期和未来 30 天的记录。7 天、30 天和 90 天从今天起算，包含最后一天。「全部」列出所有未过期的日期。双栏每页最多 4 条，紧凑清单每页最多 7 条。未填日期的资产可通过顶部「待补日期」查看。
+- **待处理** 按到期、待核验主机、CertD 异常和缺少日期等原因列出。一个资产可有多项提醒，「全部待办」按资产去重。隐藏证书与归档记录不计入。证书状态取自上次手动同步。
 - **服务器费用** 按币种分别显示月均或年化估算。点击「查看明细及未计入原因」可打开具体服务器。每个服务器条目按一份独立订阅计算，重复建档会重复统计。
 
 ### 费用如何折算
@@ -131,9 +149,9 @@
 
 ### 收藏和最近访问
 
-- 在资产详情点击星标可加入或取消收藏。首页「我的收藏」展示最近收藏的 3 条，侧栏可查看和搜索完整列表。
+- 在资产详情点击星标可加入或取消收藏。首页「我的收藏」展示最近收藏的 4 条，侧栏可查看和搜索完整列表。
 - 点击目录中的资产、在搜索框按 Enter 确认或从首页打开资产后，它会出现在「最近访问」。按最近一次打开排序，最多保留 12 条。搜索、方向键预览和自动选择不会产生记录。在「最近访问」可以清空历史，收藏保留。
-- 首页点击名称进入详情，右侧图标按资产类型打开 SSH、网站、官网或检查 HTTPS。悬停可查看操作名称。连接资料不完整时请先在详情中补齐。快捷入口不会直接复制密码或 API 密钥。
+- 首页点击名称进入详情，右侧按钮按资产类型打开 SSH、网站、官网或检查 HTTPS。悬停可查看操作名称。连接资料不完整时请先在详情中补齐。快捷入口不会直接复制密码或 API 密钥。
 - 顶部「快捷操作」可进入收藏、最近访问、新增账号、日历、备份与换机。选中未归档资产时可切换收藏、编辑当前记录，已启用 Docker 的可用服务器还可手动发起同步。
 - 收藏和历史只记录资产编号，单独加密存入本机账簿旁的 `assets.dat.shortcuts`，不随资产备份导出。归档资产和隐藏证书暂时不显示，恢复可见后仍保留其收藏状态。
 
@@ -158,7 +176,7 @@
 3. 如需登录电脑后一直在后台提醒，可同时勾选「登录 Windows 时启动到托盘」和「关闭主窗口时锁定到托盘」。这两项可单独选择。
 4. 点击 **发送测试通知** 检查 Windows 横幅，然后点击 **保存设置**。测试成功只说明发送请求成功，正式提醒还需存在符合条件的资产。
 
-![提醒示例，勾选登录启动与关闭到托盘，未来七天每天早上九点零六分提醒](https://raw.githubusercontent.com/robinzc2008/PortBook/b81372fb930edbf80ce082668c51e7293495a8d7/desktop-reminders.png)
+![提醒示例，勾选登录启动与关闭到托盘，未来七天每天早上九点零六分提醒](https://raw.githubusercontent.com/robinzc2008/PortBook/f5618e512e83da801f1be6622f9d72a57f07be7b/desktop-reminders.png)
 
 **想放进日历？** 点击侧栏「导出到期日历」，将生成的 `.ics` 导入自己的日历，检查提前 30、7、1 天的提醒。文件含资产名称与日期。更新到期日后需重新导出，注意避免在日历里重复导入。
 
@@ -230,7 +248,7 @@ Docker 和 CertD 通过 SSH 将随程序打包的 Python 脚本送到服务器�
 
 下面是升级后的默认状态。想先体验一项，可以只打开「Windows 锁屏、切换用户或休眠时锁定」，保存后锁定并重新登录 Windows，再回到 PortBook 完成验证。
 
-![安全设置中的自动锁定、Windows Hello 二次验证、剪贴板保护和独立加密，六项默认关闭](https://raw.githubusercontent.com/robinzc2008/PortBook/b81372fb930edbf80ce082668c51e7293495a8d7/security-default.png)
+![安全设置中的自动锁定、Windows Hello 二次验证、剪贴板保护和独立加密，六项默认关闭](https://raw.githubusercontent.com/robinzc2008/PortBook/f5618e512e83da801f1be6622f9d72a57f07be7b/security-default.png)
 
 按 **Ctrl + ,**，进入 **安全**，勾选需要的选项，再点 **保存设置**。全新安装或从 v1.0 升级时，以下六项均关闭。启动解锁、查看密码时的确认与 15 秒遮挡、复制密钥确认仍然生效。关闭已启用的保护或延长时限会要求 Windows Hello 验证，取消验证不会保存这次修改。
 
@@ -252,7 +270,7 @@ Docker 和 CertD 通过 SSH 将随程序打包的 Python 脚本送到服务器�
 <details>
 <summary>切换浅色、深色和强调色</summary>
 
-![深色和紫罗兰强调色的预览，底部可减少动态效果或恢复默认外观](https://raw.githubusercontent.com/robinzc2008/PortBook/b81372fb930edbf80ce082668c51e7293495a8d7/appearance-dark.png)
+![外观设置中选择紧凑清单、深色和紫罗兰强调色](https://raw.githubusercontent.com/robinzc2008/PortBook/f5618e512e83da801f1be6622f9d72a57f07be7b/appearance-dark.png)
 
 点击侧栏 **设置中心** 或按 **Ctrl + ,**，在 **外观** 中选择浅色、深色或跟随系统。首次使用默认采用浅色与海蓝，从 v0.9 升级保留原外观。选择跟随系统后，程序会在窗口重新激活时及运行期间定期读取 Windows 应用模式。**使用帮助** 页可随时查询快捷键、备份范围和升级方法。
 
@@ -284,7 +302,7 @@ Docker 和 CertD 通过 SSH 将随程序打包的 Python 脚本送到服务器�
 
 | 创建时核对要导出的资产 | 恢复时先看将发生的变更 |
 | --- | --- |
-| ![创建备份界面，列出资产数量以及独立口令输入框](https://raw.githubusercontent.com/robinzc2008/PortBook/b81372fb930edbf80ce082668c51e7293495a8d7/backup.png) | ![另一份示例备份的恢复预览，八条可新增，两台需配置 SSH](https://raw.githubusercontent.com/robinzc2008/PortBook/b81372fb930edbf80ce082668c51e7293495a8d7/backup-review.png) |
+| ![创建备份界面，列出资产数量以及独立口令输入框](https://raw.githubusercontent.com/robinzc2008/PortBook/f5618e512e83da801f1be6622f9d72a57f07be7b/backup.png) | ![另一份示例备份的恢复预览，八条可新增，两台需配置 SSH](https://raw.githubusercontent.com/robinzc2008/PortBook/f5618e512e83da801f1be6622f9d72a57f07be7b/backup-review.png) |
 
 | 范围 | 处理方式 |
 | --- | --- |
@@ -302,7 +320,7 @@ v1 文件由 Windows 系统加密组件处理。每个文件使用独立随机�
 
 点击侧栏 **让新电脑连服务器**。开始前先确认哪台电脑已经能登录，哪台需要授权。只有一台服务器需要授权时，也可以从该服务器详情进入。
 
-![配对页面，左侧角色为新电脑，右侧角色为原电脑，按申请、批准、导入三个步骤操作](https://raw.githubusercontent.com/robinzc2008/PortBook/b81372fb930edbf80ce082668c51e7293495a8d7/request.png)
+![配对页面，左侧角色为新电脑，右侧角色为原电脑，按申请、批准、导入三个步骤操作](https://raw.githubusercontent.com/robinzc2008/PortBook/f5618e512e83da801f1be6622f9d72a57f07be7b/request.png)
 
 | 在哪台电脑上 | 需要做什么 | 接下来 |
 | --- | --- | --- |
@@ -322,7 +340,7 @@ v1 文件由 Windows 系统加密组件处理。每个文件使用独立随机�
 
 | 遇到的情况 | 先检查这里 |
 | --- | --- |
-| 下载了 GitHub ZIP，找不到程序 | 这是源码压缩包。可以[直接下载 Windows 版](https://github.com/robinzc2008/PortBook/releases/download/v1.1.0/PortBook.exe)，或[从源码构建](#build)。 |
+| 下载了 GitHub ZIP，找不到程序 | 这是源码压缩包。可以[直接下载 Windows 版](https://github.com/robinzc2008/PortBook/releases/latest/download/PortBook.exe)，或[从源码构建](#build)。 |
 | Mac 可以直接打开吗？ | 当前版本依赖 Windows 桌面组件、Windows Hello 和 Windows 数据保护功能，暂不支持 macOS。 |
 | 无法通过 Windows Hello | 打开 Windows「设置 → 账户 → 登录选项」，确认当前用户已设置可用的 PIN、指纹或人脸，再重试。 |
 | 找不到刚保存的账号 | 清除搜索和筛选，检查是否只查看某一台服务器的关联账号，或记录是否已归档。 |
@@ -353,7 +371,7 @@ v1 文件由 Windows 系统加密组件处理。每个文件使用独立随机�
 
 到期日可直接输入，也可以点「选日期」打开日历，选中日期后点「使用所选日期」。已由 CertD 同步的日期不能手动修改。服务器详情中展开「密钥路径与主机指纹」查看连接文件。连接资料未通过本机检查时，先按提示修正再打开 SSH。
 
-- 按 **Ctrl + F** 搜索当前目录。多个关键词用空格分隔，例如 `开发 demo` 可以同时匹配服务器名称和登录账号。搜索不包含密码、API 密钥或备注。在搜索框按 **Esc** 清空文字。
+- 按 **Ctrl + F** 在首页搜索全部可见未归档资产，在目录内搜索当前目录。多个关键词用空格分隔，例如 `开发 demo` 可以同时匹配服务器名称和登录账号。搜索不包含密码、API 密钥或备注。在搜索框按 **Esc** 清空文字。
 - 顶部数字按当前分类、来源服务器和搜索词统计。点击数字筛选列表，再点一次取消该条件。「30 天内到期」包含今天和第 30 天。「待补密码」只统计需要密码且尚未录入的账号。
 - 在服务器详情中点击「关联账号」或「关联证书」查看关联记录。点击「返回服务器」回到来源服务器。证书隐藏时不计入统计。
 - 编辑现有记录后保留筛选条件。补完密码或更新日期后，已不符合条件的记录会退出当前列表。点击「清除筛选」可查看该分类的全部记录。

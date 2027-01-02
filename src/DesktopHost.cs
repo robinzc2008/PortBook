@@ -100,6 +100,7 @@ public partial class PortBook {
         }
         void Attach(PortBook next,bool due){
             window=next;next.desktop=this;
+            next.SetCompactHome(store.Current.CompactHome);
             app.MainWindow=next;
             next.Closing+=(s,a)=>{
                 if(exiting||parking){clipboard.Clear();return;}
@@ -197,6 +198,7 @@ public partial class PortBook {
                 });
             try{
                 if(panel.Dialog.ShowDialog()==true){
+                    window.SetCompactHome(store.Current.CompactHome);
                     if(window.book.ProtectedApi!=originalProtection){window.Refresh();window.RevealSelection();}
                     window.status.Text="已保存设置。";
                     StartProtection();

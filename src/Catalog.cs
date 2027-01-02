@@ -39,11 +39,12 @@ public partial class PortBook {
         return part==Slice.Soon?days>=0&&days<=30:part==Slice.Expired?days<0:days==int.MaxValue;
     }
     void Navigate(int category,string id=null,string source=null,Slice condition=Slice.All){
+        renewed=priorBilling=null;
         returnToServer=null;
         groupFilter=null;tagFilter=new string[0];
         filter=category;chosen=id;sourceId=source;slice=condition;
         navigating=true;
-        try{search.Clear();}finally{navigating=false;}
+        try{search.Clear();homeSearch.Clear();homeRows.Clear();homeMatches.Clear();}finally{navigating=false;}
         cards.ScrollToTop();Refresh();RevealSelection();
         Appearance.Enter(view);
     }

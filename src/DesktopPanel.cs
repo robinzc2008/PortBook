@@ -78,7 +78,7 @@ public partial class PortBook {
                 if(index<0)return;
                 var opt=new DesktopOptions{Days=DesktopOptions.Horizons[index]};
                 int count=owner.book.VisibleItems.Count(opt.Matches);
-                summary.Text=enabled?"当前有 "+count+" 项符合条件。每天最多提醒一次，无到期项时不打扰。":"提醒已关闭。你仍可在首页查看到期时间轴。";
+                summary.Text=enabled?"当前有 "+count+" 项符合条件。每天最多提醒一次，无到期项时不打扰。":"提醒已关闭。你仍可在首页查看近期到期。";
             };
             notify.Checked+=(s,a)=>update();notify.Unchecked+=(s,a)=>update();days.SelectionChanged+=(s,a)=>update();update();
             hint.Text=unavailable?"桌面设置无法读取。已保护原文件，暂时无法保存。":!tray?"系统托盘不可用，请重新启动应用。":
@@ -87,6 +87,7 @@ public partial class PortBook {
                 var next=value.Copy();
                 ReadSecurity(next);
                 next.Mode=mode;next.Hue=hue;next.ReduceMotion=reduce.IsChecked==true;
+                next.CompactHome=compactHome;
                 next.Reminders=notify.IsChecked==true;next.KeepInTray=keep.IsChecked==true;
                 if(next.Reminders){
                     DateTime at;
